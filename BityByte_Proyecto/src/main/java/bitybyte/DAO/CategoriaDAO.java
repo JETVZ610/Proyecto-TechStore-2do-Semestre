@@ -85,7 +85,8 @@ public class CategoriaDAO {
         });
     }
 
-    public boolean actualizar(Categoria original, String nombre, int idResponsable) throws SQLException {
+    public boolean actualizar(int idCategoria, String nombreAnterior, String nombre,
+                               int idResponsable) throws SQLException {
 
         validarNombre(nombre);
 
@@ -97,8 +98,8 @@ public class CategoriaDAO {
             try (PreparedStatement ps = con.prepareStatement(sql)) {
 
                 ps.setNString(1, nombre);
-                ps.setInt(2, original.getIdCategoria());
-                ps.setNString(3, original.getNombre());
+                ps.setInt(2, idCategoria);
+                ps.setNString(3, nombreAnterior);
 
                 return ps.executeUpdate() == 1;
             }
@@ -135,29 +136,10 @@ public class CategoriaDAO {
                 OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS);
     }
 
-    @FunctionalInterface
-    private interface Cambio<T> {
-        T ejecutar(Connection con) throws SQLException;
-    }
-
-    private <T> T ejecutarCambio(int idResponsable, Cambio<T> cambio) throws SQLException {
-        try (Connection con = Conexion.obtenerConexion()) {
-            con.setAutoCommit(false);
-
-            try {
-                verificarPermiso(con, idResponsable);
-                T resultado = cambio.ejecutar(con);
-                con.commit();
-                return resultado;
-            } catch (SQLException | RuntimeException e) {
-                try {
-                    con.rollback();
-                } catch (SQLException errorRollback) {
-                    e.addSuppressed(errorRollback);
-                }
-                throw e;
-            }
-        }
+    private <T> T ejecutarCambio(int idResponsable, EmpleadoDAO.OperacionSQL<T> cambio)
+            throws SQLException {
+        return empleadoDAO.ejecutarTransaccionAutorizada(idResponsable,
+                OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS, cambio);
     }
 
     private Categoria construirCategoria(ResultSet rs) throws SQLException {
