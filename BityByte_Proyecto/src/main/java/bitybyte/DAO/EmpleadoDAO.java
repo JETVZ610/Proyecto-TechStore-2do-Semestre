@@ -10,6 +10,7 @@ import bitybyte.utilidades.SeguridadContrasenas;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 public class EmpleadoDAO {
 
@@ -83,6 +84,23 @@ public class EmpleadoDAO {
         return ejecutarListado(true);
     }
 
+    public List<Empleado> listarParaGestion(int idResponsable) throws SQLException {
+        verificarPermiso(idResponsable, OperacionEmpleado.GESTIONAR_EMPLEADOS);
+        return listar();
+    }
+
+    public Persona consultarAlta(String cedula, int idResponsable) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_EMPLEADOS);
+            verificarPermiso(con, idResponsable, OperacionEmpleado.ASIGNAR_ROLES);
+            Persona persona = personaDAO.buscarPorCedula(con, cedula);
+            if (persona != null && buscarPorId(con, persona.getIdPersona(), false) != null) {
+                throw new IllegalArgumentException("La persona ya está registrada como empleado.");
+            }
+            return persona;
+        }
+    }
+
     public Empleado autenticar(String correo, String contrasena) throws SQLException {
 
         Persona persona = personaDAO.buscarPorCorreo(correo);
@@ -147,21 +165,26 @@ public class EmpleadoDAO {
                                 + "el rol Empleado Admin.");
             }
 
-            Persona persona = personaDAO.buscarPorCedula(
+            Persona persona = personaDAO.buscarParaRegistro(
                     con, cedula
             );
 
             if (persona == null) {
 
-                persona = personaDAO.insertar(
-                        con,
-                        cedula,
-                        nombres,
-                        apellidos,
-                        correo,
-                        telefonos,
-                        direccion
-                );
+                if (direccion == null) {
+                    throw new IllegalStateException("Vuelve a consultar la cédula antes de registrar.");
+                }
+                validarFormatoCorreo(correo);
+                try {
+                    persona = personaDAO.insertar(con, cedula, nombres, apellidos, correo, telefonos, direccion);
+                } catch (SQLException e) {
+                    if (esDuplicado(e)) {
+                        throw new IllegalArgumentException("La cédula o el correo ya está registrado.", e);
+                    }
+                    throw e;
+                }
+            } else if (direccion != null) {
+                throw new IllegalStateException("La cédula ya está registrada. Vuelve a consultar sus datos.");
             }
 
             if (buscarPorId(
@@ -200,13 +223,19 @@ public class EmpleadoDAO {
                     throw new SQLException(
                             "No se pudo registrar el empleado.");
                 }
+            } catch (SQLException e) {
+                if (esDuplicado(e)) {
+                    throw new IllegalArgumentException("El código de empleado ya está registrado.", e);
+                }
+                throw e;
             }
 
             return empleado;
         });
     }
 
-    public boolean asignarRol(int idPersona, int idNuevoRol, int idResponsable) throws SQLException {
+    public boolean asignarRol(Empleado original, int idNuevoRol, int idResponsable) throws SQLException {
+        int idPersona = original.getPersona().getIdPersona();
 
         return ejecutarTransaccion(con -> {
 
@@ -228,6 +257,14 @@ public class EmpleadoDAO {
                 return false;
             }
 
+            verificarGestionDeAdministrador(responsable, empleado);
+            if (empleado.getRol().getIdRol() != original.getRol().getIdRol()) {
+                throw new IllegalStateException("El rol cambió. Actualiza el listado antes de asignarlo.");
+            }
+            if (empleado.getRol().getIdRol() == idNuevoRol) {
+                return true;
+            }
+            verificarContinuidadAdministrativa(con, empleado);
             if (!empleado.asignarRol(nuevoRol, responsable)) {
                 return false;
             }
@@ -244,6 +281,83 @@ public class EmpleadoDAO {
                 return ps.executeUpdate() == 1;
             }
         });
+    }
+
+    public void actualizarDatos(Empleado original, Persona datos, int idResponsable) throws SQLException {
+        validarFormatoCorreo(datos.getCorreoElectronico());
+        ejecutarTransaccion(con -> {
+            Empleado responsable = verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_EMPLEADOS);
+            Persona anterior = original.getPersona();
+            Empleado empleado = buscarPorId(con, anterior.getIdPersona(), true);
+            if (empleado == null) {
+                throw new IllegalStateException("El empleado ya no está disponible.");
+            }
+            verificarGestionDeAdministrador(responsable, empleado);
+            Persona actual = personaDAO.buscarParaRegistro(con, anterior.getCedula());
+            if (actual == null || !mismosDatos(anterior, actual)) {
+                throw new IllegalStateException("La ficha cambió. Actualiza el listado y vuelve a abrirla.");
+            }
+
+            try {
+                personaDAO.actualizar(con, actual.getCedula(), actual.getIdPersona(), datos.getNombres(),
+                        datos.getApellidos(), datos.getCorreoElectronico(), datos.getTelefonos(), datos.getDireccion());
+            } catch (SQLException e) {
+                if (esDuplicado(e)) {
+                    throw new IllegalArgumentException("El correo ya pertenece a otra persona.", e);
+                }
+                throw e;
+            }
+            return null;
+        });
+    }
+
+    private boolean mismosDatos(Persona anterior, Persona actual) {
+        Direccion antes = anterior.getDireccion();
+        Direccion ahora = actual.getDireccion();
+        return anterior.getNombres().equals(actual.getNombres())
+                && anterior.getApellidos().equals(actual.getApellidos())
+                && anterior.getCorreoElectronico().equals(actual.getCorreoElectronico())
+                && anterior.getTelefonos().equals(actual.getTelefonos())
+                && antes.getCiudad().getIdCiudad() == ahora.getCiudad().getIdCiudad()
+                && antes.getCallePrincipal().equals(ahora.getCallePrincipal())
+                && Objects.equals(antes.getCalleSecundaria(), ahora.getCalleSecundaria())
+                && Objects.equals(antes.getReferencia(), ahora.getReferencia());
+    }
+
+    private void verificarGestionDeAdministrador(Empleado responsable, Empleado objetivo) {
+        if (objetivo.tieneRol("Empleado Admin") && !responsable.tieneRol("Empleado Admin")) {
+            throw new SecurityException("Solo un Empleado Admin puede modificar una cuenta administrativa.");
+        }
+    }
+
+    private void verificarContinuidadAdministrativa(Connection con, Empleado empleado) throws SQLException {
+        if (!empleado.estaActivo() || !empleado.tieneRol("Empleado Admin")) {
+            return;
+        }
+
+        String sql = """
+                SELECT TOP (1) 1 FROM EMPLEADO WITH (UPDLOCK, HOLDLOCK)
+                WHERE ID_Rol = ? AND Activo = 1 AND ID_Persona <> ?
+                """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, empleado.getRol().getIdRol());
+            ps.setInt(2, empleado.getPersona().getIdPersona());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new IllegalStateException("Debe permanecer al menos un Empleado Admin activo.");
+                }
+            }
+        }
+    }
+
+    private boolean esDuplicado(SQLException e) {
+        return e.getErrorCode() == 2601 || e.getErrorCode() == 2627;
+    }
+
+    private void validarFormatoCorreo(String correo) {
+        if (correo == null || correo.length() > 150 || !correo.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            throw new IllegalArgumentException("Ingresa un correo electrónico válido de hasta 150 caracteres.");
+        }
     }
 
     public boolean cambiarContrasena(int idPersona,
@@ -349,11 +463,20 @@ public class EmpleadoDAO {
 
         return ejecutarTransaccion(con -> {
 
-            verificarPermiso(
+            Empleado responsable = verificarPermiso(
                     con,
                     idResponsable,
                     OperacionEmpleado.GESTIONAR_EMPLEADOS
             );
+
+            Empleado objetivo = buscarPorId(con, idPersona, true);
+            if (objetivo == null) {
+                return false;
+            }
+            verificarGestionDeAdministrador(responsable, objetivo);
+            if (!activo) {
+                verificarContinuidadAdministrativa(con, objetivo);
+            }
 
             String sql = "UPDATE EMPLEADO "
                     + "SET Activo = ? WHERE ID_Persona = ?";

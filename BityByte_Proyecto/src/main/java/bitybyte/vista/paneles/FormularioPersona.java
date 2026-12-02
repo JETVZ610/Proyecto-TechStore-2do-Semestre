@@ -64,6 +64,23 @@ class FormularioPersona extends JPanel {
                 correo.getText().trim(), contactos, direccion);
     }
 
+    void cargar(Persona persona) {
+        nombres.setText(persona.getNombres());
+        apellidos.setText(persona.getApellidos());
+        correo.setText(persona.getCorreoElectronico());
+        Direccion direccion = persona.getDireccion();
+        principal.setText(direccion.getCallePrincipal());
+        secundaria.setText(direccion.getCalleSecundaria());
+        referencia.setText(direccion.getReferencia());
+        telefonos.setText(String.join("\n", persona.getTelefonos()));
+        for (int i = 0; i < ciudad.getItemCount(); i++) {
+            if (ciudad.getItemAt(i).ciudad().getIdCiudad() == direccion.getCiudad().getIdCiudad()) {
+                ciudad.setSelectedIndex(i);
+                break;
+            }
+        }
+    }
+
     void habilitarCampos(boolean habilitados) {
         for (JComponent campo : List.of(nombres, apellidos, correo, ciudad, principal,
                 secundaria, referencia, telefonos)) {
