@@ -1,5 +1,7 @@
 package bitybyte.vista.paneles;
 
+import bitybyte.DAO.VentaDAO.Comprobante;
+import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.DAO.CarritoDAO;
 import bitybyte.modelo.inventario.Producto;
 import bitybyte.modelo.ventas.Carrito;
@@ -50,6 +52,7 @@ public class PanelCarrito extends JPanel {
     private final JButton btnRetirar = new JButton("Retirar");
 
     private final JButton btnVaciar = new JButton("Vaciar carrito");
+    private final JButton btnPedido = new JButton("Continuar al pedido");
 
     private final JSpinner spCantidad = new JSpinner(
             new SpinnerNumberModel(1, 1, Integer.MAX_VALUE, 1)
@@ -187,6 +190,8 @@ public class PanelCarrito extends JPanel {
         btnVaciar.setForeground(Tema.ERROR);
 
         filaVaciar.add(btnVaciar);
+        Tema.aplicarBotonPrincipal(btnPedido);
+        filaVaciar.add(btnPedido);
 
         acciones.add(filaCantidad);
         acciones.add(Box.createVerticalStrut(10));
@@ -231,6 +236,7 @@ public class PanelCarrito extends JPanel {
 
     private void configurarEventos() {
 
+        btnPedido.addActionListener(e -> abrirPedido());
         btnActualizar.addActionListener(
                 e -> cargarCarrito());
 
@@ -257,6 +263,31 @@ public class PanelCarrito extends JPanel {
                 actualizarControles();
             }
         });
+    }
+
+    private void abrirPedido() {
+        DialogoConfirmarPedido dialogo = new DialogoConfirmarPedido(
+                SwingUtilities.getWindowAncestor(this), sesion);
+        Comprobante comprobante = dialogo.abrir();
+        if (comprobante != null) {
+            Importes importes = comprobante.importes();
+            mostrarMensaje("Pedido #" + comprobante.venta() + " confirmado. Factura #"
+                    + comprobante.factura() + ".", true);
+            JTextArea resumen = new JTextArea("Pedido #" + comprobante.venta()
+                    + " · Empaquetándose\nFactura #" + comprobante.factura()
+                    + "\nEntrega: " + dialogo.getDestinoConfirmado().formatearDireccion()
+                    + "\nPago simulado: " + comprobante.metodo()
+                    + "\nSubtotal: $" + importes.subtotal().toPlainString()
+                    + "\nIVA: $" + importes.iva().toPlainString()
+                    + "\nTotal: $" + importes.total().toPlainString(), 9, 42);
+            resumen.setEditable(false);
+            resumen.setLineWrap(true);
+            resumen.setWrapStyleWord(true);
+            resumen.setCaretPosition(0);
+            JOptionPane.showMessageDialog(this, new JScrollPane(resumen),
+                    "Pedido confirmado", JOptionPane.INFORMATION_MESSAGE);
+        }
+        cargarCarrito();
     }
 
     public void cargarCarrito() {
@@ -608,6 +639,7 @@ public class PanelCarrito extends JPanel {
         btnRetirar.setEnabled(!ocupado && seleccionado);
 
         btnVaciar.setEnabled(!ocupado && !detalles.isEmpty());
+        btnPedido.setEnabled(!ocupado && !detalles.isEmpty());
     }
 
     private void mostrarErrorCarga() {

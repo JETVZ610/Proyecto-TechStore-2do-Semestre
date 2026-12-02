@@ -220,16 +220,17 @@ public class CarritoDAO {
 
     public boolean vaciar(int idCarrito) throws SQLException {
         return ejecutarCambio(idCarrito, con -> {
-            String sql = "DELETE FROM DETALLE_CARRITO "
-                    + "WHERE ID_Carrito = ?";
-
-            try (PreparedStatement ps = con.prepareStatement(sql)) {
-                ps.setInt(1, idCarrito);
-                ps.executeUpdate();
-
-                return true;
-            }
+            vaciar(con, idCarrito);
+            return true;
         });
+    }
+
+    int vaciar(Connection con, int idCarrito) throws SQLException {
+        String sql = "DELETE FROM DETALLE_CARRITO WHERE ID_Carrito = ?";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idCarrito);
+            return ps.executeUpdate();
+        }
     }
 
     private boolean actualizarCantidad(Connection con, int idCarrito, int idProducto, int cantidad) throws SQLException {
@@ -309,6 +310,10 @@ public class CarritoDAO {
     }
 
     private boolean bloquearCarrito(Connection con, int idCarrito) throws SQLException {
+        return bloquearCarrito(con, idCarrito, null);
+    }
+
+    boolean bloquearCarrito(Connection con, int idCarrito, Integer idCliente) throws SQLException {
 
         String sql = """
                 SELECT ca.ID_Carrito
@@ -318,10 +323,13 @@ public class CarritoDAO {
                     ON ca.ID_Persona_ClienteOnline = co.ID_Persona
                 WHERE ca.ID_Carrito = ?
                   AND co.Activo = 1
-                """;
+                """ + (idCliente == null ? "" : " AND ca.ID_Persona_ClienteOnline = ?");
 
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idCarrito);
+            if (idCliente != null) {
+                ps.setInt(2, idCliente);
+            }
             try (ResultSet rs = ps.executeQuery()) {
 
                 return rs.next();

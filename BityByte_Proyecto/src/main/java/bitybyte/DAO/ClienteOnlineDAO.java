@@ -441,12 +441,12 @@ public class ClienteOnlineDAO {
     }
 
     @FunctionalInterface
-    private interface OperacionSQL<T> {
+    interface OperacionSQL<T> {
 
         T ejecutar(Connection con) throws SQLException;
     }
 
-    private <T> T ejecutarTransaccion(
+    <T> T ejecutarTransaccion(
             OperacionSQL<T> operacion)
             throws SQLException {
 
