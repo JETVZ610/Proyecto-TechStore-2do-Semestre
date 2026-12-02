@@ -266,6 +266,50 @@ public class PersonaDAO {
         insertarTelefonos(con, idPersona, datos.getTelefonos());
     }
 
+    Persona actualizarFicha(Connection con, int idPersona, Persona anterior, Persona datos) throws SQLException {
+        if (anterior.getIdPersona() != idPersona || !anterior.getCedula().equals(datos.getCedula())) {
+            throw new IllegalArgumentException("Los datos no corresponden a la persona seleccionada.");
+        }
+
+        Persona actual = buscarParaRegistro(con, anterior.getCedula());
+        if (actual == null || actual.getIdPersona() != idPersona || !mismosDatos(anterior, actual)) {
+            throw new IllegalStateException("La ficha cambió. Vuelve a cargar los datos antes de editar.");
+        }
+        String correo = datos.getCorreoElectronico();
+        if (correo.length() > 150 || !correo.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            throw new IllegalArgumentException("Ingresa un correo electrónico válido de hasta 150 caracteres.");
+        }
+
+        try {
+            actualizar(con, actual.getCedula(), idPersona, datos.getNombres(), datos.getApellidos(),
+                    correo, datos.getTelefonos(), datos.getDireccion());
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 2601 || e.getErrorCode() == 2627) {
+                throw new IllegalArgumentException("El correo ya pertenece a otra persona.", e);
+            }
+            throw e;
+        }
+
+        Persona guardada = buscarPorId(con, idPersona);
+        if (guardada == null) {
+            throw new SQLException("No se encontró la ficha actualizada.");
+        }
+        return guardada;
+    }
+
+    private boolean mismosDatos(Persona anterior, Persona actual) {
+        Direccion antes = anterior.getDireccion();
+        Direccion ahora = actual.getDireccion();
+        return anterior.getNombres().equals(actual.getNombres())
+                && anterior.getApellidos().equals(actual.getApellidos())
+                && anterior.getCorreoElectronico().equals(actual.getCorreoElectronico())
+                && anterior.getTelefonos().equals(actual.getTelefonos())
+                && antes.getCiudad().getIdCiudad() == ahora.getCiudad().getIdCiudad()
+                && antes.getCallePrincipal().equals(ahora.getCallePrincipal())
+                && java.util.Objects.equals(antes.getCalleSecundaria(), ahora.getCalleSecundaria())
+                && java.util.Objects.equals(antes.getReferencia(), ahora.getReferencia());
+    }
+
     private void asignarDatos(PreparedStatement ps, int i, Persona persona) throws SQLException {
 
         Direccion d = persona.getDireccion();

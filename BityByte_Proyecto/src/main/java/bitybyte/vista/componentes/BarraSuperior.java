@@ -8,6 +8,7 @@ import java.awt.*;
 public class BarraSuperior extends JPanel {
 
     private final JLabel lblTitulo;
+    private final JLabel lblNombre;
 
     public BarraSuperior(String titulo,
                          String nombreUsuario,
@@ -47,7 +48,7 @@ public class BarraSuperior extends JPanel {
         usuario.setLayout(new BoxLayout(usuario, BoxLayout.Y_AXIS));
         usuario.setOpaque(false);
 
-        JLabel lblNombre = new JLabel(nombreUsuario);
+        lblNombre = new JLabel(nombreUsuario);
 
         lblNombre.setFont(Tema.FUENTE_NEGRITA);
         lblNombre.setForeground(Tema.TEXTO_PRINCIPAL);
@@ -71,5 +72,9 @@ public class BarraSuperior extends JPanel {
     public void cambiarTitulo(String titulo) {
 
         lblTitulo.setText(titulo);
+    }
+
+    public void cambiarNombreUsuario(String nombre) {
+        lblNombre.setText(nombre);
     }
 }

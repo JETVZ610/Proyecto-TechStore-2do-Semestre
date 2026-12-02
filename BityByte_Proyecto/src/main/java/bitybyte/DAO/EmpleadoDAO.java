@@ -10,7 +10,6 @@ import bitybyte.utilidades.SeguridadContrasenas;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
 public class EmpleadoDAO {
 
@@ -284,7 +283,6 @@ public class EmpleadoDAO {
     }
 
     public void actualizarDatos(Empleado original, Persona datos, int idResponsable) throws SQLException {
-        validarFormatoCorreo(datos.getCorreoElectronico());
         ejecutarTransaccion(con -> {
             Empleado responsable = verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_EMPLEADOS);
             Persona anterior = original.getPersona();
@@ -293,35 +291,9 @@ public class EmpleadoDAO {
                 throw new IllegalStateException("El empleado ya no está disponible.");
             }
             verificarGestionDeAdministrador(responsable, empleado);
-            Persona actual = personaDAO.buscarParaRegistro(con, anterior.getCedula());
-            if (actual == null || !mismosDatos(anterior, actual)) {
-                throw new IllegalStateException("La ficha cambió. Actualiza el listado y vuelve a abrirla.");
-            }
-
-            try {
-                personaDAO.actualizar(con, actual.getCedula(), actual.getIdPersona(), datos.getNombres(),
-                        datos.getApellidos(), datos.getCorreoElectronico(), datos.getTelefonos(), datos.getDireccion());
-            } catch (SQLException e) {
-                if (esDuplicado(e)) {
-                    throw new IllegalArgumentException("El correo ya pertenece a otra persona.", e);
-                }
-                throw e;
-            }
+            personaDAO.actualizarFicha(con, anterior.getIdPersona(), anterior, datos);
             return null;
         });
-    }
-
-    private boolean mismosDatos(Persona anterior, Persona actual) {
-        Direccion antes = anterior.getDireccion();
-        Direccion ahora = actual.getDireccion();
-        return anterior.getNombres().equals(actual.getNombres())
-                && anterior.getApellidos().equals(actual.getApellidos())
-                && anterior.getCorreoElectronico().equals(actual.getCorreoElectronico())
-                && anterior.getTelefonos().equals(actual.getTelefonos())
-                && antes.getCiudad().getIdCiudad() == ahora.getCiudad().getIdCiudad()
-                && antes.getCallePrincipal().equals(ahora.getCallePrincipal())
-                && Objects.equals(antes.getCalleSecundaria(), ahora.getCalleSecundaria())
-                && Objects.equals(antes.getReferencia(), ahora.getReferencia());
     }
 
     private void verificarGestionDeAdministrador(Empleado responsable, Empleado objetivo) {
