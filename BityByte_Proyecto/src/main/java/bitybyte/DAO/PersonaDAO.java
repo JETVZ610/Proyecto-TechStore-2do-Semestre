@@ -212,7 +212,36 @@ public class PersonaDAO {
                               Direccion direccion) throws SQLException {
 
         validarId(idPersona);
+        try (Connection con = Conexion.obtenerConexion()) {
+            con.setAutoCommit(false);
+            try {
+                Persona anterior = buscarPorId(con, idPersona);
+                if (anterior == null) {
+                    con.rollback();
+                    return false;
+                }
+                actualizar(con, anterior.getCedula(), idPersona, nombres, apellidos, correoElectronico,
+                        telefonos, direccion);
+                con.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    con.rollback();
+                } catch (SQLException errorRollback) {
+                    e.addSuppressed(errorRollback);
+                }
+                throw e;
+            }
+        }
+    }
 
+    void actualizar(Connection con, String cedula, int idPersona, String nombres, String apellidos,
+                     String correo, List<String> telefonos, Direccion direccion) throws SQLException {
+        if (con.getAutoCommit()) {
+            throw new SQLException("Se requiere una transacción compartida.");
+        }
+
+        Persona datos = validarDatos(cedula, nombres, apellidos, correo, telefonos, direccion);
         String sql = """
                 UPDATE PERSONA
                 SET Nombres = ?,
@@ -225,64 +254,16 @@ public class PersonaDAO {
                 WHERE ID_Persona = ?
                 """;
 
-        try (Connection con = Conexion.obtenerConexion()) {
-
-            con.setAutoCommit(false);
-
-            try {
-
-                Persona anterior = buscarPorId(con, idPersona);
-
-                if (anterior == null) {
-
-                    con.rollback();
-
-                    return false;
-                }
-
-                Persona datos = validarDatos(
-                        anterior.getCedula(),
-                        nombres,
-                        apellidos,
-                        correoElectronico,
-                        telefonos,
-                        direccion
-                );
-
-                try (PreparedStatement ps =
-                             con.prepareStatement(sql)) {
-
-                    asignarDatos(ps, 1, datos);
-
-                    ps.setInt(8, idPersona);
-
-                    if (ps.executeUpdate() != 1) {
-
-                        throw new SQLException("No se pudo actualizar la persona.");
-                    }
-                }
-
-                eliminarTelefonos(con, idPersona);
-
-                insertarTelefonos(
-                        con, idPersona, datos.getTelefonos()
-                );
-
-                con.commit();
-
-                return true;
-
-            } catch (SQLException | RuntimeException e) {
-
-                try {
-                    con.rollback();
-                } catch (SQLException errorRollback) {
-                    e.addSuppressed(errorRollback);
-                }
-
-                throw e;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            asignarDatos(ps, 1, datos);
+            ps.setInt(8, idPersona);
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("No se pudo actualizar la persona.");
             }
         }
+
+        eliminarTelefonos(con, idPersona);
+        insertarTelefonos(con, idPersona, datos.getTelefonos());
     }
 
     private void asignarDatos(PreparedStatement ps, int i, Persona persona) throws SQLException {
