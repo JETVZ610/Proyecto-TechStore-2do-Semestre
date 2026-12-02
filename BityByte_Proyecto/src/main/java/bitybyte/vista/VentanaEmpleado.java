@@ -11,6 +11,7 @@ import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BarraSuperior;
 import bitybyte.vista.componentes.MenuLateral;
+import bitybyte.vista.componentes.DialogoContrasena;
 
 import javax.swing.*;
 import java.awt.*;
@@ -90,6 +91,8 @@ public class VentanaEmpleado extends JFrame {
         );
 
         inicializarNavegacion();
+        menuLateral.agregarAccion("cambiarContrasena", "Cambiar contraseña",
+                () -> DialogoContrasena.cambiar(this, sesion));
 
         JPanel principal = new JPanel(new BorderLayout());
 

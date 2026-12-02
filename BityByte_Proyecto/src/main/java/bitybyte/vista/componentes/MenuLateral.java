@@ -99,6 +99,15 @@ public class MenuLateral extends JPanel {
     public void agregarOpcion(String id, String texto,
                               Runnable accion) {
 
+        agregarEntrada(id, texto, accion, true);
+    }
+
+    public void agregarAccion(String id, String texto, Runnable accion) {
+        agregarEntrada(id, texto, accion, false);
+    }
+
+    private void agregarEntrada(String id, String texto, Runnable accion, boolean seleccionable) {
+
         Objects.requireNonNull(id);
         Objects.requireNonNull(accion);
 
@@ -142,7 +151,9 @@ public class MenuLateral extends JPanel {
         boton.addActionListener(e -> {
 
             accion.run();
-            seleccionar(id);
+            if (seleccionable) {
+                seleccionar(id);
+            }
         });
 
         opciones.add(fila);

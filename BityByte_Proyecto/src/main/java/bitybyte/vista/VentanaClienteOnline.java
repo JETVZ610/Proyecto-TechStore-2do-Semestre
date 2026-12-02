@@ -4,6 +4,7 @@ import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BarraSuperior;
 import bitybyte.vista.componentes.MenuLateral;
+import bitybyte.vista.componentes.DialogoContrasena;
 
 import bitybyte.vista.paneles.PanelCarrito;
 import bitybyte.vista.paneles.PanelCatalogo;
@@ -126,6 +127,9 @@ public class VentanaClienteOnline extends JFrame {
                 "Mi carrito",
                 () -> mostrarPanel("carrito", "Mi carrito")
         );
+
+        menuLateral.agregarAccion("cambiarContrasena", "Cambiar contraseña",
+                () -> DialogoContrasena.cambiar(this, sesion));
     }
 
     private void mostrarPanel(String id, String titulo) {
