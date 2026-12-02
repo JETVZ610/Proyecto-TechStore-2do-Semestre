@@ -8,6 +8,7 @@ import bitybyte.vista.componentes.DialogoContrasena;
 
 import bitybyte.vista.paneles.PanelCarrito;
 import bitybyte.vista.paneles.PanelCatalogo;
+import bitybyte.vista.paneles.PanelPerfilCliente;
 
 import javax.swing.*;
 import java.awt.*;
@@ -16,6 +17,7 @@ import java.util.Objects;
 public class VentanaClienteOnline extends JFrame {
     private PanelCarrito panelCarrito;
     private PanelCatalogo panelCatalogo;
+    private PanelPerfilCliente panelPerfil;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -100,6 +102,8 @@ public class VentanaClienteOnline extends JFrame {
         panelCatalogo = new PanelCatalogo(sesion);
 
         panelCarrito = new PanelCarrito(sesion);
+        panelPerfil = new PanelPerfilCliente(sesion,
+                persona -> barraSuperior.cambiarNombreUsuario(persona.obtenerNombreCompleto()));
 
         panelCatalogo.setAlCambiarCarrito(() -> {
 
@@ -112,6 +116,7 @@ public class VentanaClienteOnline extends JFrame {
         contenido.add(panelCatalogo, "catalogo");
 
         contenido.add(panelCarrito, "carrito");
+        contenido.add(panelPerfil, "perfil");
     }
 
     private void inicializarMenu() {
@@ -127,6 +132,8 @@ public class VentanaClienteOnline extends JFrame {
                 "Mi carrito",
                 () -> mostrarPanel("carrito", "Mi carrito")
         );
+
+        menuLateral.agregarOpcion("perfil", "Mi perfil", () -> mostrarPanel("perfil", "Mi perfil"));
 
         menuLateral.agregarAccion("cambiarContrasena", "Cambiar contraseña",
                 () -> DialogoContrasena.cambiar(this, sesion));
@@ -146,11 +153,21 @@ public class VentanaClienteOnline extends JFrame {
         } else if ("carrito".equals(id)) {
 
             panelCarrito.cargarCarrito();
+
+        } else if ("perfil".equals(id)) {
+
+            panelPerfil.abrir();
         }
     }
 
 
     private void cerrarSesion() {
+
+        if (panelPerfil.estaGuardando()) {
+            JOptionPane.showMessageDialog(this, "Espera a que termine el guardado del perfil.",
+                    "Cerrar sesión", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
 
         int respuesta = JOptionPane.showConfirmDialog(
                 this,

@@ -237,6 +237,40 @@ public class ClienteOnlineDAO {
         });
     }
 
+    public Persona consultarPerfil(int idPersona) throws SQLException {
+        return ejecutarTransaccion(con -> {
+            verificarPerfilActivo(con, idPersona);
+            Persona persona = personaDAO.buscarPorId(con, idPersona);
+            if (persona == null) {
+                throw new SQLException("No se encontró la ficha personal.");
+            }
+            return persona;
+        });
+    }
+
+    public Persona actualizarPerfil(int idPersona, Persona anterior, Persona datos) throws SQLException {
+        return ejecutarTransaccion(con -> {
+            verificarPerfilActivo(con, idPersona);
+            return personaDAO.actualizarFicha(con, idPersona, anterior, datos);
+        });
+    }
+
+    private void verificarPerfilActivo(Connection con, int idPersona) throws SQLException {
+        validarId(idPersona);
+        String sql = """
+                SELECT 1 FROM CLIENTE_ONLINE WITH (UPDLOCK, HOLDLOCK)
+                WHERE ID_Persona = ? AND Activo = 1
+                """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idPersona);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    throw new SecurityException("Solo una cuenta online activa puede acceder al perfil.");
+                }
+            }
+        }
+    }
+
     public boolean cambiarContrasena(
             int idPersona,
             String actual,
