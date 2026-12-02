@@ -1,4 +1,5 @@
 package bitybyte.vista;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
 
@@ -35,13 +36,6 @@ public class VentanaEmpleado extends JFrame {
                     "Se requiere una sesión de empleado.");
         }
 
-        // Restricción temporal de la Fase 3
-        if (!sesion.esAdministrador()) {
-
-            throw new IllegalArgumentException(
-                    "El módulo aún no está habilitado para este rol.");
-        }
-
         this.sesion = sesion;
 
         this.alCerrarSesion =
@@ -53,7 +47,7 @@ public class VentanaEmpleado extends JFrame {
 
     private void configurarVentana() {
 
-        setTitle("Bit&Byte | Administración");
+        setTitle("Bit&Byte | Empleados");
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -76,18 +70,17 @@ public class VentanaEmpleado extends JFrame {
         JPanel contenedor = new JPanel(new BorderLayout());
 
         barraSuperior = new BarraSuperior(
-                "Resumen",
+                "Inicio",
                 sesion.getNombreCompleto(),
                 sesion.getRol().getNombre()
         );
 
         menuLateral = new MenuLateral(
-                "ADMINISTRACIÓN",
+                "EMPLEADOS",
                 this::cerrarSesion
         );
 
-        inicializarPaneles();
-        inicializarMenu();
+        inicializarNavegacion();
 
         JPanel principal = new JPanel(new BorderLayout());
 
@@ -99,15 +92,31 @@ public class VentanaEmpleado extends JFrame {
 
         setContentPane(contenedor);
 
-        mostrarPanel("resumen", "Resumen");
-
-        menuLateral.seleccionar("resumen");
     }
 
-    private void inicializarPaneles() {
+    private void inicializarNavegacion() {
+
+        if (!sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
+
+            JLabel bienvenida = new JLabel(
+                    "Bienvenido a Bit&Byte, " + sesion.getNombreCompleto(),
+                    SwingConstants.CENTER);
+            bienvenida.setFont(Tema.FUENTE_SUBTITULO);
+            bienvenida.setForeground(Tema.TEXTO_PRINCIPAL);
+
+            JPanel inicio = new JPanel(new BorderLayout());
+            inicio.setBackground(Tema.FONDO);
+            inicio.add(bienvenida, BorderLayout.CENTER);
+
+            contenido.add(inicio, "inicio");
+            menuLateral.agregarOpcion("inicio", "Inicio",
+                    () -> mostrarPanel("inicio", "Inicio"));
+            mostrarPanel("inicio", "Inicio");
+            return;
+        }
 
         panelResumenInventario =
-                new PanelResumenInventario();
+                new PanelResumenInventario(sesion);
 
         panelInventario = new PanelInventario(sesion);
 
@@ -120,9 +129,6 @@ public class VentanaEmpleado extends JFrame {
                 panelInventario,
                 "inventario"
         );
-    }
-
-    private void inicializarMenu() {
 
         menuLateral.agregarOpcion(
                 "resumen",
@@ -135,12 +141,19 @@ public class VentanaEmpleado extends JFrame {
                 "Inventario",
                 () -> mostrarPanel("inventario", "Inventario")
         );
+
+        mostrarPanel("resumen", "Resumen");
     }
 
     private void mostrarPanel(String id, String titulo) {
 
-        layoutContenido.show(contenido, id);
+        if (!"inicio".equals(id)
+                && !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
+            return;
+        }
 
+        layoutContenido.show(contenido, id);
+        menuLateral.seleccionar(id);
         barraSuperior.cambiarTitulo(titulo);
 
         if ("resumen".equals(id)) {
@@ -155,7 +168,7 @@ public class VentanaEmpleado extends JFrame {
 
 
     private void cerrarSesion() {
-        if (panelInventario.estaGuardando()) {
+        if (panelInventario != null && panelInventario.estaGuardando()) {
 
             JOptionPane.showMessageDialog(
                     this,

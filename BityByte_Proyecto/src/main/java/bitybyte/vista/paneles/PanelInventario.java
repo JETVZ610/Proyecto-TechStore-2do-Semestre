@@ -359,7 +359,7 @@ public class PanelInventario extends JPanel {
                     protected List<Producto> doInBackground()
                             throws Exception {
 
-                        return productoDAO.listar();
+                        return productoDAO.listar(sesion.getIdPersona());
                     }
 
                     @Override
@@ -397,6 +397,9 @@ public class PanelInventario extends JPanel {
                         } catch (ExecutionException e) {
 
                             mostrarError();
+                            if (e.getCause() instanceof SecurityException) {
+                                lblMensaje.setText(e.getCause().getMessage());
+                            }
 
                         } finally {
 

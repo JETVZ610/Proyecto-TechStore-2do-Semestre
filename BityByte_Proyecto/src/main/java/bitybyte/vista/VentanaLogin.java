@@ -322,18 +322,6 @@ public class VentanaLogin extends JFrame {
                             return;
                         }
 
-                        // Restricción temporal correspondiente a la Fase 3
-                        if (sesion.esEmpleado()
-                                && !sesion.esAdministrador()) {
-
-                            mostrarMensaje(
-                                    "El módulo correspondiente a tu rol " +
-                                            "estará disponible en la Fase 4.",
-                                    JOptionPane.INFORMATION_MESSAGE);
-
-                            return;
-                        }
-
                         alAutenticar.accept(sesion);
 
                         dispose();

@@ -1,7 +1,9 @@
 package bitybyte.vista.paneles;
 
 import bitybyte.DAO.ProductoDAO;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.inventario.Producto;
+import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.TarjetaEstadistica;
 
@@ -13,6 +15,7 @@ import java.util.concurrent.ExecutionException;
 
 public class PanelResumenInventario extends JPanel {
 
+    private final Sesion sesion;
     private final ProductoDAO productoDAO =
             new ProductoDAO();
 
@@ -64,7 +67,15 @@ public class PanelResumenInventario extends JPanel {
 
     private boolean cargando;
 
-    public PanelResumenInventario() {
+    public PanelResumenInventario(Sesion sesion) {
+
+        if (sesion == null || !sesion.puedeRealizar(
+                OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
+            throw new IllegalArgumentException(
+                    "Se requiere un empleado autorizado.");
+        }
+
+        this.sesion = sesion;
 
         setLayout(new BorderLayout(0, 18));
         setBackground(Tema.FONDO);
@@ -221,7 +232,7 @@ public class PanelResumenInventario extends JPanel {
                     protected List<Producto> doInBackground()
                             throws Exception {
 
-                        return productoDAO.listar();
+                        return productoDAO.listar(sesion.getIdPersona());
                     }
 
                     @Override
@@ -240,6 +251,9 @@ public class PanelResumenInventario extends JPanel {
                         } catch (ExecutionException e) {
 
                             mostrarError();
+                            if (e.getCause() instanceof SecurityException) {
+                                lblMensaje.setText(e.getCause().getMessage());
+                            }
 
                         } finally {
 

@@ -2,6 +2,7 @@ package bitybyte.DAO;
 
 import bitybyte.database.Conexion;
 import bitybyte.enums.EstadoProducto;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.inventario.Categoria;
 import bitybyte.modelo.inventario.Marca;
 import bitybyte.modelo.inventario.Producto;
@@ -18,6 +19,8 @@ import java.util.TreeMap;
 import java.util.Locale;
 
 public class ProductoDAO {
+
+    private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
     private static final String SELECT_BASE = """
             SELECT p.ID_Producto, p.Nombre_Producto,
@@ -61,8 +64,12 @@ public class ProductoDAO {
         }
     }
 
-    public List<Producto> listar() throws SQLException {
-        return ejecutarListado(SELECT_BASE + ORDEN);
+    public List<Producto> listar(int idResponsable) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idResponsable,
+                    OperacionEmpleado.GESTIONAR_PRODUCTOS);
+            return ejecutarListado(con, SELECT_BASE + ORDEN);
+        }
     }
 
     public List<Producto> listarActivos() throws SQLException {
@@ -96,7 +103,8 @@ public class ProductoDAO {
                              String imagenProducto,
                              int idCategoria,
                              int idMarca,
-                             Map<String, Double> suministros) throws SQLException {
+                             Map<String, Double> suministros,
+                             int idResponsable) throws SQLException {
 
         validarDatos(nombre, descripcionTecnica, imagenProducto,
                 idCategoria, idMarca);
@@ -125,6 +133,8 @@ public class ProductoDAO {
 
             try {
 
+                empleadoDAO.verificarPermiso(con, idResponsable,
+                        OperacionEmpleado.GESTIONAR_PRODUCTOS);
                 int idProducto;
 
                 try (PreparedStatement ps = con.prepareStatement(
@@ -300,10 +310,16 @@ public class ProductoDAO {
 
     private List<Producto> ejecutarListado(String sql) throws SQLException {
 
+        try (Connection con = Conexion.obtenerConexion()) {
+            return ejecutarListado(con, sql);
+        }
+    }
+
+    private List<Producto> ejecutarListado(Connection con, String sql) throws SQLException {
+
         List<Producto> productos = new ArrayList<>();
 
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql);
+        try (PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {
