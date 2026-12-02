@@ -3,9 +3,12 @@ package bitybyte.vista.paneles;
 import bitybyte.DAO.CiudadDAO;
 import bitybyte.DAO.ClienteDAO;
 import bitybyte.DAO.ClienteDAO.Consulta;
+import bitybyte.DAO.VentaLocalDAO;
+import bitybyte.DAO.VentaLocalDAO.Comprobante;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.personas.Ciudad;
 import bitybyte.modelo.personas.Persona;
+import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 
@@ -14,17 +17,21 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
 import java.util.List;
+import java.time.format.DateTimeFormatter;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
 public class PanelClientes extends JPanel {
 
+    private static final DateTimeFormatter FECHA_VENTA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private final Sesion sesion;
     private final ClienteDAO clienteDAO = new ClienteDAO();
     private final JTextField txtCedula = new JTextField(15);
     private final JButton btnBuscar = new JButton("Buscar por cédula");
     private final JButton btnRegistrar = new JButton("Registrar cliente");
+    private final JButton btnVenta = new JButton("Nueva venta");
+    private final JButton btnHistorial = new JButton("Historial de ventas");
     private final JTextArea ficha = new JTextArea();
     private final JLabel lblMensaje = new JLabel(" ");
     private Consulta consulta;
@@ -74,12 +81,19 @@ public class PanelClientes extends JPanel {
         lblMensaje.setFont(Tema.FUENTE_PEQUENA);
         Tema.aplicarBotonPrincipal(btnRegistrar);
         pie.add(lblMensaje, BorderLayout.CENTER);
-        pie.add(btnRegistrar, BorderLayout.EAST);
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        acciones.setOpaque(false);
+        acciones.add(btnRegistrar);
+        acciones.add(btnHistorial);
+        acciones.add(btnVenta);
+        pie.add(acciones, BorderLayout.EAST);
         add(pie, BorderLayout.SOUTH);
 
         btnBuscar.addActionListener(e -> buscar());
         txtCedula.addActionListener(e -> buscar());
         btnRegistrar.addActionListener(e -> registrar());
+        btnVenta.addActionListener(e -> abrirVenta());
+        btnHistorial.addActionListener(e -> abrirHistorial());
         txtCedula.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) { limpiarConsulta(); }
@@ -88,6 +102,71 @@ public class PanelClientes extends JPanel {
             @Override
             public void changedUpdate(DocumentEvent e) { limpiarConsulta(); }
         });
+    }
+
+    private void abrirVenta() {
+        Persona comprador = consulta.persona();
+        DialogoVentaLocal dialogo = new DialogoVentaLocal(
+                SwingUtilities.getWindowAncestor(this), sesion, comprador);
+        Comprobante comprobante = dialogo.abrir();
+        if (comprobante != null) {
+            mostrarMensaje("Venta #" + comprobante.venta() + " confirmada.", Tema.EXITO);
+            mostrarComprobantes(comprador, List.of(comprobante), "Venta confirmada");
+        }
+    }
+
+    private void abrirHistorial() {
+        Persona comprador = consulta.persona();
+        mostrarMensaje("Cargando ventas presenciales...", Tema.TEXTO_SECUNDARIO);
+        ejecutar(() -> new VentaLocalDAO().listarHistorial(comprador.getIdPersona(), sesion.getIdPersona()),
+                ventas -> {
+                    if (ventas.isEmpty()) {
+                        mostrarMensaje("Este cliente aún no tiene ventas presenciales.", Tema.TEXTO_SECUNDARIO);
+                    } else {
+                        mostrarMensaje("Historial de ventas disponible.", Tema.TEXTO_SECUNDARIO);
+                        mostrarComprobantes(comprador, ventas, "Historial de ventas presenciales");
+                    }
+                }, mensaje -> mostrarMensaje(mensaje, Tema.ERROR), "No fue posible consultar el historial.", false);
+    }
+
+    private void mostrarComprobantes(Persona comprador, List<Comprobante> ventas, String titulo) {
+        JTextArea detalle = new JTextArea(14, 46);
+        detalle.setEditable(false);
+        detalle.setLineWrap(true);
+        detalle.setWrapStyleWord(true);
+        JPanel contenido = new JPanel(new BorderLayout(0, 8));
+        contenido.add(new JScrollPane(detalle), BorderLayout.CENTER);
+
+        if (ventas.size() > 1) {
+            JComboBox<String> selector = new JComboBox<>();
+            for (Comprobante venta : ventas) {
+                selector.addItem("Venta #" + venta.venta() + " · " + venta.fecha().format(FECHA_VENTA));
+            }
+            selector.addActionListener(e -> detalle.setText(
+                    formatearComprobante(comprador, ventas.get(selector.getSelectedIndex()))));
+            contenido.add(selector, BorderLayout.NORTH);
+        }
+        detalle.setText(formatearComprobante(comprador, ventas.get(0)));
+        detalle.setCaretPosition(0);
+        JOptionPane.showMessageDialog(this, contenido, titulo, JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private String formatearComprobante(Persona comprador, Comprobante venta) {
+        StringBuilder detalle = new StringBuilder()
+                .append("Factura #").append(venta.factura()).append(" · Venta #").append(venta.venta())
+                .append("\nFecha: ").append(venta.fecha().format(FECHA_VENTA))
+                .append("\nCliente: ").append(comprador.obtenerNombreCompleto())
+                .append("\nMétodo de pago: ").append(venta.metodo()).append("\n\n");
+        for (var linea : venta.lineas()) {
+            detalle.append("#").append(linea.idProducto()).append(" ").append(linea.producto())
+                    .append(" · ").append(linea.cantidad()).append(" × $").append(linea.precio().toPlainString())
+                    .append(" = $").append(linea.subtotal().toPlainString()).append("\n");
+        }
+        Importes importes = venta.importes();
+        return detalle.append("\nSubtotal: $").append(importes.subtotal().toPlainString())
+                .append("\nIVA (").append(venta.porcentaje().toPlainString()).append("%): $")
+                .append(importes.iva().toPlainString()).append("\nTotal: $").append(importes.total().toPlainString())
+                .append("\nMonto registrado en el pago: $").append(venta.cobrado().toPlainString()).toString();
     }
 
     private void limpiarConsulta() {
@@ -272,6 +351,10 @@ public class PanelClientes extends JPanel {
         txtCedula.setEnabled(!ocupado);
         btnBuscar.setEnabled(!ocupado);
         btnRegistrar.setEnabled(!ocupado && consulta != null && !consulta.registradaComoCliente());
+        boolean clienteRegistrado = !ocupado && consulta != null && consulta.registradaComoCliente();
+        btnVenta.setEnabled(clienteRegistrado);
+        btnHistorial.setEnabled(clienteRegistrado
+                && sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL));
     }
 
     public boolean estaGuardando() {

@@ -1,8 +1,17 @@
 package bitybyte.modelo.ventas;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 
 public class TasaIVA {
+
+    public record Importes(BigDecimal subtotal, BigDecimal iva, BigDecimal total) {}
+
+    public static Importes calcularImportes(BigDecimal subtotal, BigDecimal porcentaje) {
+        BigDecimal iva = subtotal.multiply(porcentaje).movePointLeft(2).setScale(2, RoundingMode.HALF_UP);
+        return new Importes(subtotal, iva, subtotal.add(iva));
+    }
     private final int idIVA;
     private final double porcentaje;
     private final LocalDate fechaInicio;
