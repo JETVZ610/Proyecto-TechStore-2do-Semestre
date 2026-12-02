@@ -6,7 +6,10 @@ import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.inventario.Categoria;
 import bitybyte.modelo.inventario.Marca;
 import bitybyte.modelo.inventario.Producto;
+import bitybyte.utilidades.CargadorImagenes;
+import bitybyte.utilidades.CargadorImagenes.Seleccion;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
@@ -18,9 +21,12 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.Locale;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class ProductoDAO {
 
+    private static final Logger LOGGER = Logger.getLogger(ProductoDAO.class.getName());
     private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
     private static final String CONSULTA_PRODUCTOS = """
@@ -104,14 +110,16 @@ public class ProductoDAO {
 
     public Producto insertar(String nombre,
                              String descripcionTecnica,
-                             String imagenProducto,
+                             Seleccion imagen,
                              int idCategoria,
                              int idMarca,
                              Map<String, Double> suministros,
-                             int idResponsable) throws SQLException {
+                             int idResponsable) throws SQLException, IOException {
 
-        validarDatos(nombre, descripcionTecnica, imagenProducto,
-                idCategoria, idMarca);
+        validarDatos(nombre, descripcionTecnica, idCategoria, idMarca);
+        if (imagen == null) {
+            throw new IllegalArgumentException("Selecciona una imagen del producto.");
+        }
 
         Map<String, BigDecimal> precios =
                 validarSuministros(suministros);
@@ -131,60 +139,70 @@ public class ProductoDAO {
                   AND m.ID_Marca = ? AND m.Activo = 1
                 """;
 
-        try (Connection con = Conexion.obtenerConexion()) {
+        return guardarFicha(imagen, null, (con, ruta) -> {
+            empleadoDAO.verificarPermiso(con, idResponsable,
+                    OperacionEmpleado.GESTIONAR_PRODUCTOS);
+            empleadoDAO.verificarPermiso(con, idResponsable,
+                    OperacionEmpleado.GESTIONAR_PROVEEDORES);
+            comprobarFichaNueva(con, nombre, descripcionTecnica, idCategoria, idMarca);
+            int idProducto;
 
-            con.setAutoCommit(false);
+            try (PreparedStatement ps = con.prepareStatement(
+                    sql, Statement.RETURN_GENERATED_KEYS)) {
 
-            try {
+                ps.setNString(1, nombre);
+                ps.setNString(2, descripcionTecnica);
+                ps.setNString(3, ruta);
+                ps.setInt(4, idCategoria);
+                ps.setInt(5, idMarca);
 
-                empleadoDAO.verificarPermiso(con, idResponsable,
-                        OperacionEmpleado.GESTIONAR_PRODUCTOS);
-                int idProducto;
-
-                try (PreparedStatement ps = con.prepareStatement(
-                        sql, Statement.RETURN_GENERATED_KEYS)) {
-
-                    ps.setNString(1, nombre);
-                    ps.setNString(2, descripcionTecnica);
-                    ps.setNString(3, imagenProducto);
-                    ps.setInt(4, idCategoria);
-                    ps.setInt(5, idMarca);
-
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException(
-                                "La categoría o marca no existe "
-                                        + "o está inactiva.");}
-
-                    try (ResultSet rs = ps.getGeneratedKeys()) {
-
-                        if (!rs.next()) {
-                            throw new SQLException(
-                                    "No se pudo recuperar el ID "
-                                            + "del producto.");}
-                        idProducto = rs.getInt(1);
-                    }
-                }
-
-                insertarSuministros(con, idProducto, precios);
-
-                Producto producto = buscarPorId(con, idProducto, false);
-
-                if (producto == null) {
+                if (ps.executeUpdate() != 1) {
                     throw new SQLException(
-                            "No se pudo recuperar el producto registrado.");}
-                con.commit();
+                            "La categoría o marca no existe "
+                                    + "o está inactiva.");}
 
-                return producto;
+                try (ResultSet rs = ps.getGeneratedKeys()) {
 
-            } catch (SQLException | RuntimeException e) {
-
-                try {
-                    con.rollback();
-                } catch (SQLException errorRollback) {
-                    e.addSuppressed(errorRollback);
+                    if (!rs.next()) {
+                        throw new SQLException(
+                                "No se pudo recuperar el ID "
+                                        + "del producto.");}
+                    idProducto = rs.getInt(1);
                 }
+            }
 
-                throw e;
+            insertarSuministros(con, idProducto, precios);
+
+            Producto producto = buscarPorId(con, idProducto, false);
+
+            if (producto == null) {
+                throw new SQLException(
+                        "No se pudo recuperar el producto registrado.");}
+            return producto;
+        });
+    }
+
+    private void comprobarFichaNueva(Connection con, String nombre, String descripcion,
+                                      int idCategoria, int idMarca) throws SQLException {
+        String sql = """
+                SELECT TOP (1) ID_Producto
+                FROM PRODUCTO WITH (UPDLOCK, HOLDLOCK)
+                WHERE Nombre_Producto = ? AND Descripcion_Tecnica = ?
+                  AND ID_Categoria = ? AND ID_Marca = ?
+                ORDER BY ID_Producto
+                """;
+
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setNString(1, nombre);
+            ps.setNString(2, descripcion);
+            ps.setInt(3, idCategoria);
+            ps.setInt(4, idMarca);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    throw new IllegalArgumentException("Ya existe una ficha igual (producto #"
+                            + rs.getInt(1) + "). Selecciónala en Ofertas para asociar un proveedor.");
+                }
             }
         }
     }
@@ -213,26 +231,19 @@ public class ProductoDAO {
                 ps.setString(3, entrada.getKey());
 
                 if (ps.executeUpdate() != 1) {
-                    throw new SQLException(
-                            "Proveedor inexistente o inactivo: "
-                                    + entrada.getKey());
+                    throw new IllegalArgumentException(
+                            "El proveedor " + entrada.getKey() + " ya no está disponible.");
                 }
             }
         }
     }
 
     public void actualizarDatos(Producto original, String nombre, String descripcion,
-                                String imagen, int idCategoria, int idMarca,
+                                Seleccion imagen, int idCategoria, int idMarca,
                                 BigDecimal precioVenta, Integer stockMinimo,
-                                boolean descontinuar, int idResponsable) throws SQLException {
+                                boolean descontinuar, int idResponsable) throws SQLException, IOException {
 
-        validarDatos(nombre, descripcion, imagen, idCategoria, idMarca);
-
-        if (!imagen.equals(original.getImagenProducto()) && (!imagen.startsWith("imagenes/")
-                || imagen.substring("imagenes/".length()).isBlank()
-                || imagen.contains("..") || imagen.contains("\\"))) {
-            throw new IllegalArgumentException("Ingresa una referencia como imagenes/producto.jpg.");
-        }
+        validarDatos(nombre, descripcion, idCategoria, idMarca);
 
         if (original.estaActivo()) {
             if (precioVenta == null || precioVenta.scale() > 2 || precioVenta.signum() <= 0
@@ -260,9 +271,7 @@ public class ProductoDAO {
                   AND (m.Activo = 1 OR p.ID_Marca = m.ID_Marca)
                 """;
 
-        try (Connection con = Conexion.obtenerConexion()) {
-            con.setAutoCommit(false);
-
+        guardarFicha(imagen, original.getImagenProducto(), (con, ruta) -> {
             try (PreparedStatement ps = con.prepareStatement(sql)) {
                 empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_PRODUCTOS);
                 Producto actual = buscarPorId(con, original.getIdProducto(), true);
@@ -273,7 +282,7 @@ public class ProductoDAO {
 
                 ps.setNString(1, nombre);
                 ps.setNString(2, descripcion);
-                ps.setNString(3, imagen);
+                ps.setNString(3, ruta);
                 ps.setBigDecimal(4, precioVenta);
                 ps.setObject(5, stockMinimo, Types.INTEGER);
                 ps.setBoolean(6, descontinuar);
@@ -285,14 +294,82 @@ public class ProductoDAO {
                     throw new IllegalStateException(
                             "La categoría o la marca ya no está disponible. Vuelve a abrir la edición.");
                 }
+            }
+            return null;
+        });
+    }
+
+    @FunctionalInterface
+    private interface GuardadoFicha<T> {
+        T guardar(Connection con, String ruta) throws SQLException;
+    }
+
+    private <T> T guardarFicha(Seleccion imagen, String rutaAnterior, GuardadoFicha<T> guardado)
+            throws SQLException, IOException {
+        String nuevaRuta = null;
+        boolean confirmacionIniciada = false;
+        T resultado;
+        try (Connection con = Conexion.obtenerConexion()) {
+            con.setAutoCommit(false);
+            try {
+                if (imagen != null) {
+                    nuevaRuta = CargadorImagenes.importar(imagen);
+                }
+                resultado = guardado.guardar(con, nuevaRuta == null ? rutaAnterior : nuevaRuta);
+                confirmacionIniciada = true;
                 con.commit();
-            } catch (SQLException | RuntimeException e) {
+            } catch (SQLException | IOException | RuntimeException e) {
                 try {
                     con.rollback();
                 } catch (SQLException errorRollback) {
                     e.addSuppressed(errorRollback);
                 }
                 throw e;
+            }
+        } catch (SQLException | IOException | RuntimeException e) {
+            retirarImagen(nuevaRuta, confirmacionIniciada);
+            if (confirmacionIniciada) {
+                retirarImagen(rutaAnterior, true);
+            }
+            throw e;
+        }
+
+        if (nuevaRuta != null) {
+            retirarImagen(rutaAnterior, true);
+        }
+        return resultado;
+    }
+
+    private void retirarImagen(String ruta, boolean comprobarReferencias) {
+        if (!CargadorImagenes.esImportada(ruta)) {
+            return;
+        }
+
+        try {
+            if (!comprobarReferencias || !imagenReferenciada(ruta)) {
+                CargadorImagenes.retirarImportada(ruta);
+            }
+        } catch (SQLException | IOException e) {
+            LOGGER.log(Level.WARNING, "No se pudo comprobar o retirar una imagen de producto.", e);
+        }
+    }
+
+    private boolean imagenReferenciada(String ruta) throws SQLException {
+        String relativa = ruta.replace('\\', '/').toLowerCase(Locale.ROOT);
+        if (relativa.startsWith("/")) {
+            relativa = relativa.substring(1);
+        }
+
+        String sql = """
+                SELECT TOP (1) 1 FROM PRODUCTO WITH (READCOMMITTEDLOCK)
+                WHERE LOWER(REPLACE(Imagen_Producto, NCHAR(92), N'/')) IN (?, ?)
+                """;
+        try (Connection con = Conexion.obtenerConexion();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setNString(1, relativa);
+            ps.setNString(2, "/" + relativa);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
             }
         }
     }
@@ -382,15 +459,12 @@ public class ProductoDAO {
         );
     }
 
-    private void validarDatos(String nombre, String descripcionTecnica, String imagenProducto, int idCategoria, int idMarca) {
+    private void validarDatos(String nombre, String descripcionTecnica, int idCategoria, int idMarca) {
 
         validarTexto(nombre, 150, "El nombre");
 
         validarTexto(descripcionTecnica, 500,
                 "La descripción técnica");
-
-        validarTexto(imagenProducto, 500,
-                "La referencia de imagen");
 
         if (idCategoria <= 0 || idMarca <= 0) {
 

@@ -21,15 +21,7 @@ public class PanelInventario extends JPanel {
 
     private final Sesion sesion;
 
-    private final JButton btnNuevo =
-            new JButton("+ Nuevo producto");
-
-    private final JPanel contenedorRegistro =
-            new JPanel(new BorderLayout());
-
-    private PanelRegistroProducto panelRegistro;
-
-    private String mensajeRegistro;
+    private String mensajeEdicion;
     private final ProductoDAO productoDAO = new ProductoDAO();
 
     private final CardLayout layoutVistas = new CardLayout();
@@ -133,10 +125,6 @@ public class PanelInventario extends JPanel {
         vistas.add(listado, "listado");
         vistas.add(contenedorDetalle, "detalle");
 
-        contenedorRegistro.setOpaque(false);
-
-        vistas.add(contenedorRegistro, "registro");
-
         add(vistas, BorderLayout.CENTER);
 
         volverAlListado();
@@ -182,11 +170,9 @@ public class PanelInventario extends JPanel {
                 new FlowLayout(FlowLayout.RIGHT, 8, 0));
 
         acciones.setOpaque(false);
-        Tema.aplicarBotonPrincipal(btnNuevo);
 
 
         acciones.add(btnActualizar);
-        acciones.add(btnNuevo);
 
         encabezado.add(textos, BorderLayout.CENTER);
         encabezado.add(acciones, BorderLayout.EAST);
@@ -286,9 +272,6 @@ public class PanelInventario extends JPanel {
     }
 
     private void configurarEventos() {
-        btnNuevo.addActionListener(
-                e -> mostrarRegistro());
-
         btnActualizar.addActionListener(
                 e -> cargarInventario());
 
@@ -346,7 +329,6 @@ public class PanelInventario extends JPanel {
         cargando = true;
 
         btnActualizar.setEnabled(false);
-        btnNuevo.setEnabled(false);
         btnDetalle.setEnabled(false);
         tabla.setEnabled(false);
 
@@ -374,13 +356,13 @@ public class PanelInventario extends JPanel {
                             lblMensaje.setForeground(
                                     Tema.TEXTO_SECUNDARIO);
 
-                            if (mensajeRegistro != null) {
+                            if (mensajeEdicion != null) {
 
                                 lblMensaje.setForeground(Tema.EXITO);
 
-                                lblMensaje.setText(mensajeRegistro);
+                                lblMensaje.setText(mensajeEdicion);
 
-                                mensajeRegistro = null;
+                                mensajeEdicion = null;
 
                             } else {
 
@@ -406,7 +388,6 @@ public class PanelInventario extends JPanel {
                             cargando = false;
 
                             btnActualizar.setEnabled(true);
-                            btnNuevo.setEnabled(true);
                             tabla.setEnabled(true);
 
                             filtrarProductos();
@@ -547,72 +528,10 @@ public class PanelInventario extends JPanel {
         btnDetalle.setEnabled(false);
     }
 
-    private void mostrarRegistro() {
-
-        if (cargando || panelRegistro != null) {
-            return;
-        }
-
-        panelRegistro = new PanelRegistroProducto(
-                sesion,
-                this::productoRegistrado,
-                this::cerrarRegistro
-        );
-
-        contenedorRegistro.removeAll();
-
-        contenedorRegistro.add(
-                panelRegistro, BorderLayout.CENTER);
-
-        contenedorRegistro.revalidate();
-        contenedorRegistro.repaint();
-
-        layoutVistas.show(vistas, "registro");
-
-        panelRegistro.cargarOpciones();
-    }
-
-    private void productoRegistrado(Producto producto) {
-
-        mensajeRegistro =
-                "Producto #" + producto.getIdProducto() +
-                        " registrado correctamente como pendiente.";
-
-        cerrarRegistro();
-
-        txtBuscar.setText("");
-        cmbCategoria.setSelectedIndex(0);
-        cmbEstado.setSelectedItem("Pendiente");
-
-        cargarInventario();
-    }
-
-    private void cerrarRegistro() {
-
-        contenedorRegistro.removeAll();
-
-        panelRegistro = null;
-
-        volverAlListado();
-    }
-
     public void abrirInventario() {
 
-        if (panelRegistro != null) {
-
-            layoutVistas.show(vistas, "registro");
-
-            return;
-        }
-
         volverAlListado();
         cargarInventario();
-    }
-
-    public boolean estaGuardando() {
-
-        return panelRegistro != null
-                && panelRegistro.estaGuardando();
     }
 
     private Producto obtenerSeleccionado() {
@@ -660,7 +579,7 @@ public class PanelInventario extends JPanel {
             DialogoEdicionProducto dialogo = new DialogoEdicionProducto(
                     SwingUtilities.getWindowAncestor(this), sesion, producto);
             if (dialogo.editar()) {
-                mensajeRegistro = "Cambios guardados en el producto #" + producto.getIdProducto() + ".";
+                mensajeEdicion = "Cambios guardados en el producto #" + producto.getIdProducto() + ".";
                 volverAlListado();
                 cargarInventario();
             }

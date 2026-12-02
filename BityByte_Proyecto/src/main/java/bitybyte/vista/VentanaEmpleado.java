@@ -208,8 +208,7 @@ public class VentanaEmpleado extends JFrame {
 
 
     private void cerrarSesion() {
-        if ((panelInventario != null && panelInventario.estaGuardando())
-                || (panelCategorias != null && panelCategorias.estaGuardando())
+        if ((panelCategorias != null && panelCategorias.estaGuardando())
                 || (panelMarcas != null && panelMarcas.estaGuardando())
                 || (panelProveedores != null && panelProveedores.estaGuardando())) {
 

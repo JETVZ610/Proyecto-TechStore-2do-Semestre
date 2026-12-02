@@ -12,10 +12,12 @@ import bitybyte.modelo.inventario.Producto;
 import bitybyte.modelo.compras.Proveedor;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.utilidades.CargadorImagenes.Seleccion;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,13 +30,14 @@ public class PanelRegistroProducto extends JPanel {
 
     private final Sesion sesion;
     private final Consumer<Producto> alRegistrar;
+    private final Runnable alCancelar;
 
     private final JTextField txtNombre = new JTextField();
 
     private final JTextArea txtDescripcion =
             new JTextArea(4, 25);
 
-    private final JTextField txtImagen = new JTextField();
+    private final SelectorImagenProducto selectorImagen = new SelectorImagenProducto(null);
 
     private final JComboBox<Opcion<Categoria>> cmbCategoria =
             new JComboBox<>();
@@ -104,8 +107,8 @@ public class PanelRegistroProducto extends JPanel {
             Consumer<Producto> alRegistrar,
             Runnable alCancelar) {
 
-        if (sesion == null || !sesion.puedeRealizar(
-                OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
+        if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PRODUCTOS)
+                || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PROVEEDORES)) {
 
             throw new IllegalArgumentException(
                     "No tiene permisos para registrar productos.");
@@ -113,6 +116,7 @@ public class PanelRegistroProducto extends JPanel {
 
         this.sesion = sesion;
         this.alRegistrar = alRegistrar;
+        this.alCancelar = alCancelar;
 
         setLayout(new BorderLayout(0, 16));
         setBackground(Tema.FONDO);
@@ -131,19 +135,7 @@ public class PanelRegistroProducto extends JPanel {
         btnRecargar.addActionListener(
                 e -> cargarOpciones());
 
-        btnCancelar.addActionListener(e -> {
-
-            int respuesta = JOptionPane.showConfirmDialog(
-                    this,
-                    "¿Deseas cancelar el registro del producto?",
-                    "Cancelar registro",
-                    JOptionPane.YES_NO_OPTION
-            );
-
-            if (respuesta == JOptionPane.YES_OPTION) {
-                alCancelar.run();
-            }
-        });
+        btnCancelar.addActionListener(e -> solicitarCancelacion());
 
         tabla.getSelectionModel().addListSelectionListener(
                 e -> actualizarControles());
@@ -196,10 +188,6 @@ public class PanelRegistroProducto extends JPanel {
         txtDescripcion.setWrapStyleWord(true);
         txtDescripcion.setFont(Tema.FUENTE_NORMAL);
 
-        txtImagen.putClientProperty(
-                "JTextField.placeholderText",
-                "imagenes/nombre_producto.jpg");
-
         JPanel campos = new JPanel(new GridBagLayout());
 
         campos.setOpaque(false);
@@ -211,7 +199,7 @@ public class PanelRegistroProducto extends JPanel {
         agregarCampo(campos, "Marca:", cmbMarca, 2);
 
         agregarCampo(
-                campos, "Referencia de imagen:", txtImagen, 3);
+                campos, "Imagen:", selectorImagen, 3);
 
         agregarCampo(
                 campos,
@@ -574,7 +562,11 @@ public class PanelRegistroProducto extends JPanel {
 
         String descripcion = txtDescripcion.getText().trim();
 
-        String imagen = txtImagen.getText().trim();
+        if (selectorImagen.estaCargando()) {
+            mostrarError("Espera a que termine de cargar la imagen.");
+            return;
+        }
+        Seleccion imagen = selectorImagen.getSeleccion();
 
         if (nombre.isBlank() || nombre.length() > 150) {
 
@@ -591,14 +583,8 @@ public class PanelRegistroProducto extends JPanel {
             return;
         }
 
-        if (imagen.length() > 500
-                || !imagen.startsWith("imagenes/")
-                || imagen.substring("imagenes/".length()).isBlank()
-                || imagen.contains("..")
-                || imagen.contains("\\")) {
-
-            mostrarError(
-                    "Ingresa una referencia como imagenes/producto.jpg.");
+        if (imagen == null) {
+            mostrarError("Selecciona una imagen del producto.");
             return;
         }
 
@@ -676,6 +662,10 @@ public class PanelRegistroProducto extends JPanel {
 
                                 mostrarError(causa.getMessage());
 
+                            } else if (causa instanceof IOException) {
+
+                                mostrarError("No se pudo guardar la imagen en la carpeta del proyecto.");
+
                             } else {
 
                                 mostrarError(
@@ -700,9 +690,17 @@ public class PanelRegistroProducto extends JPanel {
         worker.execute();
     }
 
-    public boolean estaGuardando() {
+    void solicitarCancelacion() {
+        if (guardando) {
+            return;
+        }
 
-        return guardando;
+        int respuesta = JOptionPane.showConfirmDialog(this,
+                "¿Deseas cancelar el registro del producto?", "Cancelar registro",
+                JOptionPane.YES_NO_OPTION);
+        if (respuesta == JOptionPane.YES_OPTION) {
+            alCancelar.run();
+        }
     }
 
     private void establecerOcupado(boolean ocupado) {
@@ -728,7 +726,7 @@ public class PanelRegistroProducto extends JPanel {
 
         txtNombre.setEnabled(!ocupado);
         txtDescripcion.setEnabled(!ocupado);
-        txtImagen.setEnabled(!ocupado);
+        selectorImagen.habilitarSeleccion(!ocupado);
 
         cmbCategoria.setEnabled(disponible);
         cmbMarca.setEnabled(disponible);
