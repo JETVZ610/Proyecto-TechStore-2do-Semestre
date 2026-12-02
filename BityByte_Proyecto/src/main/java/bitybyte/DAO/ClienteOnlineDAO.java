@@ -1,5 +1,6 @@
 package bitybyte.DAO;
 
+import bitybyte.DAO.VentaDAO.VentaHistorica;
 import bitybyte.database.Conexion;
 import bitybyte.modelo.personas.ClienteOnline;
 import bitybyte.modelo.personas.Direccion;
@@ -239,7 +240,7 @@ public class ClienteOnlineDAO {
 
     public Persona consultarPerfil(int idPersona) throws SQLException {
         return ejecutarTransaccion(con -> {
-            verificarPerfilActivo(con, idPersona);
+            verificarCuentaActiva(con, idPersona);
             Persona persona = personaDAO.buscarPorId(con, idPersona);
             if (persona == null) {
                 throw new SQLException("No se encontró la ficha personal.");
@@ -250,12 +251,19 @@ public class ClienteOnlineDAO {
 
     public Persona actualizarPerfil(int idPersona, Persona anterior, Persona datos) throws SQLException {
         return ejecutarTransaccion(con -> {
-            verificarPerfilActivo(con, idPersona);
+            verificarCuentaActiva(con, idPersona);
             return personaDAO.actualizarFicha(con, idPersona, anterior, datos);
         });
     }
 
-    private void verificarPerfilActivo(Connection con, int idPersona) throws SQLException {
+    public List<VentaHistorica> consultarHistorial(int idPersona) throws SQLException {
+        return ejecutarTransaccion(con -> {
+            verificarCuentaActiva(con, idPersona);
+            return new VentaDAO().listarHistorial(con, idPersona, true);
+        });
+    }
+
+    private void verificarCuentaActiva(Connection con, int idPersona) throws SQLException {
         validarId(idPersona);
         String sql = """
                 SELECT 1 FROM CLIENTE_ONLINE WITH (UPDLOCK, HOLDLOCK)
@@ -265,7 +273,7 @@ public class ClienteOnlineDAO {
             ps.setInt(1, idPersona);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    throw new SecurityException("Solo una cuenta online activa puede acceder al perfil.");
+                    throw new SecurityException("Se requiere una cuenta online activa.");
                 }
             }
         }

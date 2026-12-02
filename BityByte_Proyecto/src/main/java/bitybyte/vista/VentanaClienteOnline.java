@@ -9,6 +9,7 @@ import bitybyte.vista.componentes.DialogoContrasena;
 import bitybyte.vista.paneles.PanelCarrito;
 import bitybyte.vista.paneles.PanelCatalogo;
 import bitybyte.vista.paneles.PanelPerfilCliente;
+import bitybyte.vista.paneles.PanelHistorialCliente;
 
 import javax.swing.*;
 import java.awt.*;
@@ -18,6 +19,7 @@ public class VentanaClienteOnline extends JFrame {
     private PanelCarrito panelCarrito;
     private PanelCatalogo panelCatalogo;
     private PanelPerfilCliente panelPerfil;
+    private PanelHistorialCliente panelHistorial;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -117,6 +119,8 @@ public class VentanaClienteOnline extends JFrame {
 
         contenido.add(panelCarrito, "carrito");
         contenido.add(panelPerfil, "perfil");
+        panelHistorial = new PanelHistorialCliente(sesion);
+        contenido.add(panelHistorial, "historial");
     }
 
     private void inicializarMenu() {
@@ -133,6 +137,7 @@ public class VentanaClienteOnline extends JFrame {
                 () -> mostrarPanel("carrito", "Mi carrito")
         );
 
+        menuLateral.agregarOpcion("historial", "Mis compras", () -> mostrarPanel("historial", "Mis compras"));
         menuLateral.agregarOpcion("perfil", "Mi perfil", () -> mostrarPanel("perfil", "Mi perfil"));
 
         menuLateral.agregarAccion("cambiarContrasena", "Cambiar contraseña",
@@ -157,6 +162,10 @@ public class VentanaClienteOnline extends JFrame {
         } else if ("perfil".equals(id)) {
 
             panelPerfil.abrir();
+
+        } else if ("historial".equals(id)) {
+
+            panelHistorial.cargar();
         }
     }
 
