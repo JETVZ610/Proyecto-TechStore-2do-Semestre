@@ -2,8 +2,9 @@ package bitybyte.DAO;
 
 import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.DAO.VentaDAO.Comprobante;
-import bitybyte.DAO.VentaDAO.Linea;
 import bitybyte.DAO.VentaDAO.Metodo;
+import bitybyte.DAO.VentaDAO.VentaHistorica;
+import bitybyte.DAO.VentaDAO.Linea;
 import bitybyte.database.Conexion;
 import bitybyte.enums.OperacionEmpleado;
 
@@ -69,44 +70,10 @@ public class VentaLocalDAO {
     }
 
     public List<Comprobante> listarHistorial(int idCliente, int idResponsable) throws SQLException {
-        String sql = """
-                SELECT v.ID_Venta, f.ID_Factura, f.Fecha_Emision, m.Nombre, i.Porcentaje, p.Monto,
-                       d.ID_Producto, pr.Nombre_Producto, d.Cantidad, d.Precio_Unitario_Venta
-                FROM VENTA_LOCAL v
-                INNER JOIN FACTURA f ON f.ID_Venta = v.ID_Venta
-                INNER JOIN TASA_IVA i ON i.ID_IVA = f.ID_IVA
-                INNER JOIN PAGO p ON p.ID_Venta = v.ID_Venta
-                INNER JOIN METODO_PAGO m ON m.ID_Metodo_Pago = p.ID_Metodo_Pago
-                INNER JOIN DETALLE_VENTA d ON d.ID_Venta = v.ID_Venta
-                INNER JOIN PRODUCTO pr ON pr.ID_Producto = d.ID_Producto
-                WHERE v.ID_Persona_Cliente = ?
-                ORDER BY f.Fecha_Emision DESC, v.ID_Venta DESC, d.Nro_Linea
-                """;
-        List<Comprobante> ventas = new ArrayList<>();
         try (Connection con = Conexion.obtenerConexion()) {
             empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL);
-            try (PreparedStatement ps = con.prepareStatement(sql)) {
-                ps.setInt(1, idCliente);
-                try (ResultSet rs = ps.executeQuery()) {
-                    boolean hayFila = rs.next();
-                    while (hayFila) {
-                        int venta = rs.getInt("ID_Venta");
-                        int factura = rs.getInt("ID_Factura");
-                        LocalDateTime fecha = rs.getTimestamp("Fecha_Emision").toLocalDateTime();
-                        String metodo = rs.getNString("Nombre");
-                        BigDecimal porcentaje = rs.getBigDecimal("Porcentaje");
-                        BigDecimal monto = rs.getBigDecimal("Monto");
-                        List<Linea> lineas = new ArrayList<>();
-                        do {
-                            lineas.add(new Linea(rs.getInt("ID_Producto"), rs.getNString("Nombre_Producto"),
-                                    rs.getInt("Cantidad"), rs.getBigDecimal("Precio_Unitario_Venta")));
-                            hayFila = rs.next();
-                        } while (hayFila && rs.getInt("ID_Venta") == venta);
-                        ventas.add(new Comprobante(venta, factura, fecha, metodo, porcentaje, monto, List.copyOf(lineas)));
-                    }
-                }
-            }
+            return ventaDAO.listarHistorial(con, idCliente, false).stream()
+                    .map(VentaHistorica::comprobante).toList();
         }
-        return ventas;
     }
 }

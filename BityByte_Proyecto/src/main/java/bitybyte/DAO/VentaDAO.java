@@ -2,6 +2,8 @@ package bitybyte.DAO;
 
 import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.modelo.inventario.Producto;
+import bitybyte.modelo.personas.Ciudad;
+import bitybyte.modelo.personas.Direccion;
 import bitybyte.modelo.ventas.TasaIVA;
 import bitybyte.modelo.ventas.TasaIVA.Importes;
 
@@ -35,6 +37,81 @@ public class VentaDAO {
         public Importes importes() {
             return calcularImportes(lineas, porcentaje);
         }
+    }
+
+    public record VentaHistorica(Comprobante comprobante, LocalDateTime fechaVenta, String estadoPedido,
+                                 Direccion entrega, String estadoPago, LocalDateTime fechaReembolso) {
+        public boolean esPedido() {
+            return estadoPedido != null;
+        }
+    }
+
+    List<VentaHistorica> listarHistorial(Connection con, int idCliente, boolean incluirPedidos) throws SQLException {
+        String sql = """
+                SELECT v.ID_Venta, v.Fecha_Venta, f.ID_Factura, f.Fecha_Emision, m.Nombre, i.Porcentaje,
+                       p.Monto, p.Estado_Pago, p.Fecha_Reembolso,
+                       pe.Estado_Pedido, pe.ID_Ciudad_Envio, c.Nombre_Ciudad, c.Provincia,
+                       pe.Calle_Principal_Envio, pe.Calle_Secundaria_Envio, pe.Referencia_Envio,
+                       d.ID_Producto, pr.Nombre_Producto, d.Cantidad, d.Precio_Unitario_Venta
+                FROM VENTA v
+                LEFT JOIN VENTA_LOCAL vl ON vl.ID_Venta = v.ID_Venta
+                LEFT JOIN PEDIDO pe ON pe.ID_Venta = v.ID_Venta
+                LEFT JOIN CIUDAD c ON c.ID_Ciudad = pe.ID_Ciudad_Envio
+                INNER JOIN FACTURA f ON f.ID_Venta = v.ID_Venta
+                INNER JOIN TASA_IVA i ON i.ID_IVA = f.ID_IVA
+                INNER JOIN PAGO p ON p.ID_Venta = v.ID_Venta
+                INNER JOIN METODO_PAGO m ON m.ID_Metodo_Pago = p.ID_Metodo_Pago
+                INNER JOIN DETALLE_VENTA d ON d.ID_Venta = v.ID_Venta
+                INNER JOIN PRODUCTO pr ON pr.ID_Producto = d.ID_Producto
+                WHERE vl.ID_Persona_Cliente = ?
+                """ + (incluirPedidos ? " OR pe.ID_Persona_ClienteOnline = ?" : "")
+                + " ORDER BY v.Fecha_Venta DESC, v.ID_Venta DESC, d.Nro_Linea";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idCliente);
+            if (incluirPedidos) {
+                ps.setInt(2, idCliente);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                return construirHistorial(rs);
+            }
+        }
+    }
+
+    private List<VentaHistorica> construirHistorial(ResultSet rs) throws SQLException {
+        List<VentaHistorica> ventas = new ArrayList<>();
+        boolean hayFila = rs.next();
+        while (hayFila) {
+            int venta = rs.getInt("ID_Venta");
+            LocalDateTime fechaVenta = rs.getTimestamp("Fecha_Venta").toLocalDateTime();
+            int factura = rs.getInt("ID_Factura");
+            LocalDateTime emision = rs.getTimestamp("Fecha_Emision").toLocalDateTime();
+            String metodo = rs.getNString("Nombre");
+            BigDecimal porcentaje = rs.getBigDecimal("Porcentaje");
+            BigDecimal monto = rs.getBigDecimal("Monto");
+            String estadoPago = rs.getNString("Estado_Pago");
+            Timestamp reembolso = rs.getTimestamp("Fecha_Reembolso");
+            String estadoPedido = rs.getNString("Estado_Pedido");
+            Direccion entrega = estadoPedido == null ? null : leerDireccionEntrega(rs);
+            List<Linea> lineas = new ArrayList<>();
+            do {
+                lineas.add(new Linea(rs.getInt("ID_Producto"), rs.getNString("Nombre_Producto"),
+                        rs.getInt("Cantidad"), rs.getBigDecimal("Precio_Unitario_Venta")));
+                hayFila = rs.next();
+            } while (hayFila && rs.getInt("ID_Venta") == venta);
+
+            Comprobante comprobante = new Comprobante(venta, factura, emision, metodo, porcentaje, monto,
+                    List.copyOf(lineas));
+            ventas.add(new VentaHistorica(comprobante, fechaVenta, estadoPedido, entrega, estadoPago,
+                    reembolso == null ? null : reembolso.toLocalDateTime()));
+        }
+        return ventas;
+    }
+
+    private Direccion leerDireccionEntrega(ResultSet rs) throws SQLException {
+        Ciudad ciudad = new Ciudad(rs.getInt("ID_Ciudad_Envio"), rs.getNString("Nombre_Ciudad"),
+                rs.getNString("Provincia"));
+        return new Direccion(ciudad, rs.getNString("Calle_Principal_Envio"),
+                rs.getNString("Calle_Secundaria_Envio"), rs.getNString("Referencia_Envio"));
     }
 
     public static Importes calcularImportes(List<Linea> lineas, BigDecimal porcentaje) {
