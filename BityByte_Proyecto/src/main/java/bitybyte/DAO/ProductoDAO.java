@@ -15,6 +15,7 @@ import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.Locale;
 
@@ -22,7 +23,7 @@ public class ProductoDAO {
 
     private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
-    private static final String SELECT_BASE = """
+    private static final String CONSULTA_PRODUCTOS = """
             SELECT p.ID_Producto, p.Nombre_Producto,
                    p.Descripcion_Tecnica, p.Imagen_Producto,
                    p.Precio_Venta, p.Stock,
@@ -31,12 +32,14 @@ public class ProductoDAO {
                    c.Activo AS Categoria_Activa,
                    m.ID_Marca, m.Nombre_Marca,
                    m.Activo AS Marca_Activa
-            FROM PRODUCTO p
+            FROM PRODUCTO p %s
             INNER JOIN CATEGORIA c
                 ON p.ID_Categoria = c.ID_Categoria
             INNER JOIN MARCA m
                 ON p.ID_Marca = m.ID_Marca
             """;
+
+    private static final String SELECT_BASE = CONSULTA_PRODUCTOS.formatted("");
 
     private static final String ORDEN =
             " ORDER BY p.Nombre_Producto, p.ID_Producto";
@@ -45,13 +48,14 @@ public class ProductoDAO {
 
         try (Connection con = Conexion.obtenerConexion()) {
 
-            return buscarPorId(con, idProducto);
+            return buscarPorId(con, idProducto, false);
         }
     }
 
-    private Producto buscarPorId(Connection con, int idProducto) throws SQLException {
+    private Producto buscarPorId(Connection con, int idProducto, boolean bloquear) throws SQLException {
 
-        String sql = SELECT_BASE + " WHERE p.ID_Producto = ?";
+        String sql = CONSULTA_PRODUCTOS.formatted(bloquear ? "WITH (UPDLOCK, HOLDLOCK)" : "")
+                + " WHERE p.ID_Producto = ?";
 
         try (PreparedStatement ps = con.prepareStatement(sql)) {
 
@@ -163,7 +167,7 @@ public class ProductoDAO {
 
                 insertarSuministros(con, idProducto, precios);
 
-                Producto producto = buscarPorId(con, idProducto);
+                Producto producto = buscarPorId(con, idProducto, false);
 
                 if (producto == null) {
                     throw new SQLException(
@@ -217,95 +221,91 @@ public class ProductoDAO {
         }
     }
 
-    public boolean actualizarDatos(int idProducto, String nombre, String descripcionTecnica, String imagenProducto, int idCategoria, int idMarca)
-            throws SQLException {
-        validarDatos(nombre, descripcionTecnica, imagenProducto,
-                idCategoria, idMarca);
+    public void actualizarDatos(Producto original, String nombre, String descripcion,
+                                String imagen, int idCategoria, int idMarca,
+                                BigDecimal precioVenta, Integer stockMinimo,
+                                boolean descontinuar, int idResponsable) throws SQLException {
+
+        validarDatos(nombre, descripcion, imagen, idCategoria, idMarca);
+
+        if (!imagen.equals(original.getImagenProducto()) && (!imagen.startsWith("imagenes/")
+                || imagen.substring("imagenes/".length()).isBlank()
+                || imagen.contains("..") || imagen.contains("\\"))) {
+            throw new IllegalArgumentException("Ingresa una referencia como imagenes/producto.jpg.");
+        }
+
+        if (original.estaActivo()) {
+            if (precioVenta == null || precioVenta.scale() > 2 || precioVenta.signum() <= 0
+                    || precioVenta.compareTo(new BigDecimal("99999999.99")) > 0) {
+                throw new IllegalArgumentException(
+                        "El precio debe ser positivo, con máximo dos decimales y hasta 99999999.99.");
+            }
+            if (stockMinimo == null || stockMinimo < 0) {
+                throw new IllegalArgumentException("Ingresa un stock mínimo entero mayor o igual a cero.");
+            }
+        }
 
         String sql = """
                 UPDATE p
-                SET Nombre_Producto = ?,
-                    Descripcion_Tecnica = ?,
-                    Imagen_Producto = ?,
-                    ID_Categoria = c.ID_Categoria,
-                    ID_Marca = m.ID_Marca
+                SET Nombre_Producto = ?, Descripcion_Tecnica = ?, Imagen_Producto = ?,
+                    ID_Categoria = c.ID_Categoria, ID_Marca = m.ID_Marca,
+                    Precio_Venta = CASE WHEN Estado_Producto = 'Activo' THEN ? ELSE Precio_Venta END,
+                    Stock_Minimo = CASE WHEN Estado_Producto = 'Activo' THEN ? ELSE Stock_Minimo END,
+                    Estado_Producto = CASE WHEN ? = 1 THEN 'Descontinuado' ELSE Estado_Producto END
                 FROM PRODUCTO p
-                INNER JOIN CATEGORIA c WITH (UPDLOCK, HOLDLOCK)
-                    ON c.ID_Categoria = ?
-                INNER JOIN MARCA m WITH (UPDLOCK, HOLDLOCK)
-                    ON m.ID_Marca = ?
+                INNER JOIN CATEGORIA c WITH (HOLDLOCK) ON c.ID_Categoria = ?
+                INNER JOIN MARCA m WITH (HOLDLOCK) ON m.ID_Marca = ?
                 WHERE p.ID_Producto = ?
-                  AND (c.Activo = 1
-                       OR p.ID_Categoria = c.ID_Categoria)
-                  AND (m.Activo = 1
-                       OR p.ID_Marca = m.ID_Marca)
+                  AND (c.Activo = 1 OR p.ID_Categoria = c.ID_Categoria)
+                  AND (m.Activo = 1 OR p.ID_Marca = m.ID_Marca)
                 """;
 
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+        try (Connection con = Conexion.obtenerConexion()) {
+            con.setAutoCommit(false);
 
-            ps.setNString(1, nombre);
-            ps.setNString(2, descripcionTecnica);
-            ps.setNString(3, imagenProducto);
-            ps.setInt(4, idCategoria);
-            ps.setInt(5, idMarca);
-            ps.setInt(6, idProducto);
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_PRODUCTOS);
+                Producto actual = buscarPorId(con, original.getIdProducto(), true);
+                if (actual == null || !mismaFicha(original, actual)) {
+                    throw new IllegalStateException(
+                            "La ficha cambió. Cierra la edición y actualiza el inventario.");
+                }
 
-            return ps.executeUpdate() == 1;
+                ps.setNString(1, nombre);
+                ps.setNString(2, descripcion);
+                ps.setNString(3, imagen);
+                ps.setBigDecimal(4, precioVenta);
+                ps.setObject(5, stockMinimo, Types.INTEGER);
+                ps.setBoolean(6, descontinuar);
+                ps.setInt(7, idCategoria);
+                ps.setInt(8, idMarca);
+                ps.setInt(9, actual.getIdProducto());
+
+                if (ps.executeUpdate() != 1) {
+                    throw new IllegalStateException(
+                            "La categoría o la marca ya no está disponible. Vuelve a abrir la edición.");
+                }
+                con.commit();
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    con.rollback();
+                } catch (SQLException errorRollback) {
+                    e.addSuppressed(errorRollback);
+                }
+                throw e;
+            }
         }
     }
 
-    public boolean establecerPrecioVenta(int idProducto, double precio) throws SQLException {
-
-        BigDecimal valor = validarPrecio(precio);
-
-        String sql = "UPDATE PRODUCTO "
-                + "SET Precio_Venta = ? "
-                + "WHERE ID_Producto = ?";
-
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setBigDecimal(1, valor);
-            ps.setInt(2, idProducto);
-
-            return ps.executeUpdate() == 1;
-        }
-    }
-
-    public boolean establecerStockMinimo(int idProducto, int stockMinimo) throws SQLException {
-
-        if (stockMinimo < 0) {
-            throw new IllegalArgumentException(
-                    "El stock mínimo no puede ser negativo.");}
-
-        String sql = "UPDATE PRODUCTO "
-                + "SET Stock_Minimo = ? "
-                + "WHERE ID_Producto = ?";
-
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setInt(1, stockMinimo);
-            ps.setInt(2, idProducto);
-
-            return ps.executeUpdate() == 1;
-        }
-    }
-
-    public boolean descontinuar(int idProducto) throws SQLException {
-
-        String sql = "UPDATE PRODUCTO "
-                + "SET Estado_Producto = 'Descontinuado' "
-                + "WHERE ID_Producto = ?";
-
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setInt(1, idProducto);
-
-            return ps.executeUpdate() == 1;
-        }
+    private boolean mismaFicha(Producto original, Producto actual) {
+        return original.getEstado() == actual.getEstado()
+                && original.getNombre().equals(actual.getNombre())
+                && original.getDescripcionTecnica().equals(actual.getDescripcionTecnica())
+                && original.getImagenProducto().equals(actual.getImagenProducto())
+                && original.getCategoria().getIdCategoria() == actual.getCategoria().getIdCategoria()
+                && original.getMarca().getIdMarca() == actual.getMarca().getIdMarca()
+                && Objects.equals(original.getPrecioVenta(), actual.getPrecioVenta())
+                && Objects.equals(original.getStockMinimo(), actual.getStockMinimo());
     }
 
     private List<Producto> ejecutarListado(String sql) throws SQLException {
