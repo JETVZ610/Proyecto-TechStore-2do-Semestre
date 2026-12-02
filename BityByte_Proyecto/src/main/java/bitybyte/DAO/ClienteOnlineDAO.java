@@ -121,6 +121,39 @@ public class ClienteOnlineDAO {
         return cliente;
     }
 
+    public boolean requiereDatosParaRegistro(String cedula, String correo) throws SQLException {
+        validarCedula(cedula);
+        validarCorreo(correo);
+
+        try (Connection con = Conexion.obtenerConexion()) {
+            Persona persona = personaDAO.buscarPorCedula(con, cedula);
+            if (persona == null) {
+                return true;
+            }
+            validarCorreoDePersona(persona, correo);
+            comprobarCuentaNueva(con, persona.getIdPersona(), false);
+            return false;
+        }
+    }
+
+    private void validarCorreoDePersona(Persona persona, String correo) {
+        if (!persona.getCorreoElectronico().equalsIgnoreCase(correo)) {
+            throw new IllegalArgumentException("La cédula y el correo no corresponden a la misma persona.");
+        }
+    }
+
+    private void comprobarCuentaNueva(Connection con, int idPersona, boolean bloquear) throws SQLException {
+        String tabla = bloquear ? "CLIENTE_ONLINE WITH (UPDLOCK, HOLDLOCK)" : "CLIENTE_ONLINE";
+        try (PreparedStatement ps = con.prepareStatement("SELECT 1 FROM " + tabla + " WHERE ID_Persona = ?")) {
+            ps.setInt(1, idPersona);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    throw new IllegalArgumentException("La persona ya dispone de una cuenta online.");
+                }
+            }
+        }
+    }
+
     public ClienteOnline insertar(
             String cedula,
             String nombres,
@@ -141,43 +174,34 @@ public class ClienteOnlineDAO {
                     "Las contraseñas no coinciden.");
         }
 
+        String hash = SeguridadContrasenas.generarHash(contrasena);
         return ejecutarTransaccion(con -> {
-            String hash = SeguridadContrasenas.generarHash(contrasena);
-
             Persona persona = personaDAO.buscarParaRegistro(
                     con, cedula
             );
 
             if (persona == null) {
 
-                persona = personaDAO.insertar(
-                        con,
-                        cedula,
-                        nombres,
-                        apellidos,
-                        correo,
-                        telefonos,
-                        direccion
-                );
+                if (direccion == null) {
+                    throw new IllegalStateException("Vuelve a comprobar la cédula y el correo.");
+                }
+                try {
+                    persona = personaDAO.insertar(con, cedula, nombres, apellidos, correo, telefonos, direccion);
+                } catch (SQLException e) {
+                    if (e.getErrorCode() == 2601 || e.getErrorCode() == 2627) {
+                        throw new IllegalArgumentException("La cédula o el correo ya está registrado.", e);
+                    }
+                    throw e;
+                }
 
             } else {
 
-                if (!persona.getCorreoElectronico()
-                        .equalsIgnoreCase(correo)) {
-
-                    throw new IllegalArgumentException(
-                            "La cédula y el correo electrónico "
-                                    + "no corresponden a la misma persona.");
-                }
+                validarCorreoDePersona(persona, correo);
             }
 
             int idPersona = persona.getIdPersona();
 
-            if (buscarPorId(con, idPersona, true) != null) {
-
-                throw new IllegalArgumentException(
-                        "La persona ya dispone de una cuenta online.");
-            }
+            comprobarCuentaNueva(con, idPersona, true);
 
             clienteDAO.insertar(con, persona);
 
@@ -440,11 +464,11 @@ public class ClienteOnlineDAO {
     private void validarCorreo(String correo) {
 
         if (correo == null || correo.isBlank()
-                || correo.length() > 150) {
+                || correo.length() > 150
+                || !correo.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
 
             throw new IllegalArgumentException(
-                    "El correo debe contener entre 1 "
-                            + "y 150 caracteres.");
+                    "Ingresa un correo electrónico válido de hasta 150 caracteres.");
         }
     }
 

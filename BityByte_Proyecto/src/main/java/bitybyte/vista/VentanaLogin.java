@@ -6,6 +6,7 @@ import bitybyte.modelo.personas.ClienteOnline;
 import bitybyte.modelo.personas.Empleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.paneles.DialogoRegistroClienteOnline;
 
 import javax.swing.*;
 import java.awt.*;
@@ -30,6 +31,7 @@ public class VentanaLogin extends JFrame {
             new JButton("Ingresar");
 
     private final Consumer<Sesion> alAutenticar;
+    private final JButton btnCrearCuenta = new JButton("Crear cuenta de cliente online");
 
     public VentanaLogin(Consumer<Sesion> alAutenticar) {
 
@@ -44,6 +46,8 @@ public class VentanaLogin extends JFrame {
         inicializarComponentes();
 
         btnIngresar.addActionListener(e -> iniciarSesion());
+        btnCrearCuenta.addActionListener(e -> abrirRegistroCliente());
+        cmbTipoAcceso.addActionListener(e -> btnCrearCuenta.setVisible(cmbTipoAcceso.getSelectedIndex() == 0));
 
         getRootPane().setDefaultButton(btnIngresar);
     }
@@ -125,7 +129,7 @@ public class VentanaLogin extends JFrame {
                 new BoxLayout(formulario, BoxLayout.Y_AXIS));
 
         formulario.setOpaque(false);
-        formulario.setPreferredSize(new Dimension(350, 380));
+        formulario.setPreferredSize(new Dimension(350, 420));
 
         JLabel titulo = new JLabel("Iniciar sesión");
 
@@ -161,6 +165,9 @@ public class VentanaLogin extends JFrame {
 
         formulario.add(Box.createVerticalStrut(8));
         formulario.add(btnIngresar);
+        formulario.add(Box.createVerticalStrut(8));
+        configurarTamano(btnCrearCuenta, 32);
+        formulario.add(btnCrearCuenta);
         formulario.add(Box.createVerticalGlue());
 
         JLabel pie = new JLabel("Bit&Byte · 2026");
@@ -203,6 +210,17 @@ public class VentanaLogin extends JFrame {
                 new Dimension(Integer.MAX_VALUE, altura));
 
         componente.setAlignmentX(Component.LEFT_ALIGNMENT);
+    }
+
+    private void abrirRegistroCliente() {
+        String correo = new DialogoRegistroClienteOnline(this).abrir();
+        if (correo != null) {
+            txtCorreo.setText(correo);
+            txtContrasena.setText("");
+            mostrarMensaje("Cuenta creada. Ya puedes ingresar como cliente online.",
+                    JOptionPane.INFORMATION_MESSAGE);
+            txtContrasena.requestFocusInWindow();
+        }
     }
 
     private void iniciarSesion() {
@@ -337,6 +355,7 @@ public class VentanaLogin extends JFrame {
         txtCorreo.setEnabled(!procesando);
         txtContrasena.setEnabled(!procesando);
         btnIngresar.setEnabled(!procesando);
+        btnCrearCuenta.setEnabled(!procesando);
 
         btnIngresar.setText(
                 procesando ? "Validando..." : "Ingresar");
