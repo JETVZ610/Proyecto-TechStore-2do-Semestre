@@ -4,7 +4,7 @@ import bitybyte.DAO.CiudadDAO;
 import bitybyte.DAO.ClienteDAO;
 import bitybyte.DAO.ClienteDAO.Consulta;
 import bitybyte.DAO.VentaLocalDAO;
-import bitybyte.DAO.VentaLocalDAO.Comprobante;
+import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.personas.Ciudad;
 import bitybyte.modelo.personas.Persona;

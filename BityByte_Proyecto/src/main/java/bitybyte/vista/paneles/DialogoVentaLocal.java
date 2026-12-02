@@ -3,10 +3,11 @@ package bitybyte.vista.paneles;
 import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.DAO.VentaLocalDAO;
 import bitybyte.DAO.VentaLocalDAO.Articulo;
-import bitybyte.DAO.VentaLocalDAO.Comprobante;
+import bitybyte.DAO.VentaDAO;
+import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.DAO.VentaLocalDAO.DatosVenta;
-import bitybyte.DAO.VentaLocalDAO.Linea;
-import bitybyte.DAO.VentaLocalDAO.Metodo;
+import bitybyte.DAO.VentaDAO.Linea;
+import bitybyte.DAO.VentaDAO.Metodo;
 import bitybyte.modelo.personas.Persona;
 import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.sesion.Sesion;
@@ -237,7 +238,7 @@ class DialogoVentaLocal extends JDialog {
     }
 
     private String resumen() {
-        Importes importes = VentaLocalDAO.calcularImportes(filas, iva.porcentaje());
+        Importes importes = VentaDAO.calcularImportes(filas, iva.porcentaje());
         return "Subtotal $" + importes.subtotal().toPlainString() + "    IVA ("
                 + iva.porcentaje().toPlainString() + "%) $" + importes.iva().toPlainString()
                 + "    Total $" + importes.total().toPlainString();
