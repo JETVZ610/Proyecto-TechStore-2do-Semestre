@@ -1,6 +1,7 @@
 package bitybyte.vista;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.vista.paneles.PanelClasificaciones;
+import bitybyte.vista.paneles.PanelProveedores;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
 
@@ -18,6 +19,7 @@ public class VentanaEmpleado extends JFrame {
     private PanelResumenInventario panelResumenInventario;
     private PanelClasificaciones panelCategorias;
     private PanelClasificaciones panelMarcas;
+    private PanelProveedores panelProveedores;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -157,6 +159,13 @@ public class VentanaEmpleado extends JFrame {
                     () -> mostrarPanel("marcas", "Marcas"));
         }
 
+        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PROVEEDORES)) {
+            panelProveedores = new PanelProveedores(sesion);
+            contenido.add(panelProveedores, "proveedores");
+            menuLateral.agregarOpcion("proveedores", "Proveedores",
+                    () -> mostrarPanel("proveedores", "Proveedores"));
+        }
+
         mostrarPanel("resumen", "Resumen");
     }
 
@@ -165,6 +174,7 @@ public class VentanaEmpleado extends JFrame {
         OperacionEmpleado permiso = switch (id) {
             case "resumen", "inventario" -> OperacionEmpleado.GESTIONAR_PRODUCTOS;
             case "categorias", "marcas" -> OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS;
+            case "proveedores" -> OperacionEmpleado.GESTIONAR_PROVEEDORES;
             default -> null;
         };
         if (permiso != null && !sesion.puedeRealizar(permiso)) {
@@ -189,6 +199,10 @@ public class VentanaEmpleado extends JFrame {
         } else if ("marcas".equals(id)) {
 
             panelMarcas.cargarClasificaciones();
+
+        } else if ("proveedores".equals(id)) {
+
+            panelProveedores.cargarProveedores();
         }
     }
 
@@ -196,7 +210,8 @@ public class VentanaEmpleado extends JFrame {
     private void cerrarSesion() {
         if ((panelInventario != null && panelInventario.estaGuardando())
                 || (panelCategorias != null && panelCategorias.estaGuardando())
-                || (panelMarcas != null && panelMarcas.estaGuardando())) {
+                || (panelMarcas != null && panelMarcas.estaGuardando())
+                || (panelProveedores != null && panelProveedores.estaGuardando())) {
 
             JOptionPane.showMessageDialog(
                     this,

@@ -1,6 +1,7 @@
 package bitybyte.DAO;
 
 import bitybyte.database.Conexion;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.compras.Proveedor;
 
 import java.sql.Connection;
@@ -13,12 +14,16 @@ import java.util.List;
 
 public class ProveedorDAO {
 
-    private static final String SELECT_BASE =
+    private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
+
+    private static final String CONSULTA_PROVEEDORES =
             "SELECT p.RUC, p.Razon_Social, p.Correo, "
                     + "p.Direccion, p.Activo, t.Telefono "
-                    + "FROM PROVEEDOR p "
+                    + "FROM PROVEEDOR p %s "
                     + "LEFT JOIN TELEFONO_PROVEEDOR t "
                     + "ON p.RUC = t.RUC_Proveedor ";
+
+    private static final String SELECT_BASE = CONSULTA_PROVEEDORES.formatted("");
 
     private static final String ORDEN =
             "ORDER BY p.Razon_Social, p.RUC, t.Telefono";
@@ -35,157 +40,120 @@ public class ProveedorDAO {
         return proveedores.isEmpty() ? null : proveedores.get(0);
     }
 
-    public List<Proveedor> listar() throws SQLException {
+    public List<Proveedor> listar(int idResponsable) throws SQLException {
 
-        String sql = SELECT_BASE + ORDEN;
-
-        return ejecutarListado(sql, null);
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_PROVEEDORES);
+            return ejecutarListado(con, SELECT_BASE + ORDEN, null);
+        }
     }
 
     public List<Proveedor> listarActivos() throws SQLException {
 
-        String sql = SELECT_BASE
-                + "WHERE p.Activo = 1 " + ORDEN;
+        String sql = SELECT_BASE + "WHERE p.Activo = 1 " + ORDEN;
 
         return ejecutarListado(sql, null);
     }
 
-    public Proveedor insertar(String ruc, String razonSocial, String correo, String direccion, List<String> telefonos) throws SQLException {
-        Proveedor proveedor = validarDatos(
-                ruc, razonSocial, correo, direccion, telefonos
-        );
+    public Proveedor insertar(String ruc, String razonSocial, String correo, String direccion,
+                              List<String> telefonos, int idResponsable) throws SQLException {
+        if (ruc == null || !ruc.matches("[0-9]{13}")) {
+            throw new IllegalArgumentException("El RUC debe contener 13 dígitos.");
+        }
+        Proveedor proveedor = validarDatos(ruc, razonSocial, correo, direccion, telefonos);
 
         String sql = "INSERT INTO PROVEEDOR "
                 + "(RUC, Razon_Social, Correo, Direccion, Activo) "
                 + "VALUES (?, ?, ?, ?, 1)";
 
-        try (Connection con = Conexion.obtenerConexion()) {
+        return empleadoDAO.ejecutarTransaccionAutorizada(idResponsable,
+                OperacionEmpleado.GESTIONAR_PROVEEDORES, con -> {
+                    try (PreparedStatement ps = con.prepareStatement(sql)) {
+                        ps.setString(1, proveedor.getRuc());
+                        ps.setNString(2, proveedor.getRazonSocial());
+                        ps.setString(3, proveedor.getCorreo());
+                        ps.setNString(4, proveedor.getDireccion());
 
-            con.setAutoCommit(false);
-
-            try {
-
-                try (PreparedStatement ps = con.prepareStatement(sql)) {
-
-                    ps.setString(1, proveedor.getRuc());
-                    ps.setNString(2, proveedor.getRazonSocial());
-                    ps.setString(3, proveedor.getCorreo());
-                    ps.setNString(4, proveedor.getDireccion());
-
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException(
-                                "No se pudo insertar el proveedor.");
+                        if (ps.executeUpdate() != 1) {
+                            throw new SQLException("No se pudo insertar el proveedor.");
+                        }
+                    } catch (SQLException e) {
+                        if (e.getErrorCode() == 2627 || e.getErrorCode() == 2601) {
+                            throw new IllegalArgumentException("Ya existe un proveedor con ese RUC.", e);
+                        }
+                        throw e;
                     }
-                }
 
-                insertarTelefonos(
-                        con,
-                        proveedor.getRuc(),
-                        proveedor.getTelefonos()
-                );
-
-                con.commit();
-
-                return proveedor;
-
-            } catch (SQLException | RuntimeException e) {
-
-                try {
-                    con.rollback();
-                } catch (SQLException errorRollback) {
-                    e.addSuppressed(errorRollback);
-                }
-
-                throw e;
-            }
-        }
+                    insertarTelefonos(con, proveedor.getRuc(), proveedor.getTelefonos());
+                    return proveedor;
+                });
     }
 
-    public boolean actualizar(String ruc, String razonSocial, String correo, String direccion, List<String> telefonos) throws SQLException {
-        Proveedor proveedor = validarDatos(
-                ruc, razonSocial, correo, direccion, telefonos
-        );
+    public boolean actualizar(Proveedor original, String razonSocial, String correo, String direccion,
+                              List<String> telefonos, int idResponsable) throws SQLException {
+        Proveedor proveedor = validarDatos(original.getRuc(), razonSocial, correo, direccion, telefonos);
 
+        String consulta = CONSULTA_PROVEEDORES.formatted("WITH (UPDLOCK, HOLDLOCK)")
+                + "WHERE p.RUC = ? " + ORDEN;
         String sql = "UPDATE PROVEEDOR "
                 + "SET Razon_Social = ?, Correo = ?, Direccion = ? "
                 + "WHERE RUC = ?";
 
-        try (Connection con = Conexion.obtenerConexion()) {
+        return empleadoDAO.ejecutarTransaccionAutorizada(idResponsable,
+                OperacionEmpleado.GESTIONAR_PROVEEDORES, con -> {
+                    List<Proveedor> encontrados = ejecutarListado(con, consulta, proveedor.getRuc());
+                    if (encontrados.isEmpty() || !mismosDatos(original, encontrados.get(0))) {
+                        return false;
+                    }
 
-            con.setAutoCommit(false);
+                    try (PreparedStatement ps = con.prepareStatement(sql)) {
+                        ps.setNString(1, proveedor.getRazonSocial());
+                        ps.setString(2, proveedor.getCorreo());
+                        ps.setNString(3, proveedor.getDireccion());
+                        ps.setString(4, proveedor.getRuc());
 
-            try {
+                        if (ps.executeUpdate() != 1) {
+                            throw new SQLException("No se pudo actualizar el proveedor.");
+                        }
+                    }
 
-                int filasAfectadas;
-
-                try (PreparedStatement ps = con.prepareStatement(sql)) {
-
-                    ps.setNString(1, proveedor.getRazonSocial());
-                    ps.setString(2, proveedor.getCorreo());
-                    ps.setNString(3, proveedor.getDireccion());
-                    ps.setString(4, proveedor.getRuc());
-
-                    filasAfectadas = ps.executeUpdate();
-                }
-
-                if (filasAfectadas == 0) {
-                    con.rollback();
-                    return false;
-                }
-
-                if (filasAfectadas != 1) {
-                    throw new SQLException(
-                            "No se pudo actualizar el proveedor.");}
-
-                eliminarTelefonos(con, proveedor.getRuc());
-
-                insertarTelefonos(
-                        con,
-                        proveedor.getRuc(),
-                        proveedor.getTelefonos()
-                );
-
-                con.commit();
-
-                return true;
-
-            } catch (SQLException | RuntimeException e) {
-
-                try {
-                    con.rollback();
-                } catch (SQLException errorRollback) {
-                    e.addSuppressed(errorRollback);
-                }
-
-                throw e;
-            }
-        }
+                    eliminarTelefonos(con, proveedor.getRuc());
+                    insertarTelefonos(con, proveedor.getRuc(), proveedor.getTelefonos());
+                    return true;
+                });
     }
 
-    public boolean activar(String ruc) throws SQLException {
-        return cambiarEstado(ruc, true);
+    private boolean mismosDatos(Proveedor original, Proveedor actual) {
+        return original.getRazonSocial().equals(actual.getRazonSocial())
+                && original.getCorreo().equals(actual.getCorreo())
+                && original.getDireccion().equals(actual.getDireccion())
+                && original.getTelefonos().equals(actual.getTelefonos());
     }
 
-    public boolean desactivar(String ruc) throws SQLException {
-        return cambiarEstado(ruc, false);
+    public boolean activar(String ruc, int idResponsable) throws SQLException {
+        return cambiarEstado(ruc, true, idResponsable);
     }
 
-    private boolean cambiarEstado(String ruc, boolean activo)
-            throws SQLException {
+    public boolean desactivar(String ruc, int idResponsable) throws SQLException {
+        return cambiarEstado(ruc, false, idResponsable);
+    }
+
+    private boolean cambiarEstado(String ruc, boolean activo, int idResponsable) throws SQLException {
 
         validarRuc(ruc);
 
-        String sql = "UPDATE PROVEEDOR "
-                + "SET Activo = ? WHERE RUC = ?";
+        String sql = "UPDATE PROVEEDOR SET Activo = ? WHERE RUC = ? AND Activo <> ?";
 
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+        return empleadoDAO.ejecutarTransaccionAutorizada(idResponsable,
+                OperacionEmpleado.GESTIONAR_PROVEEDORES, con -> {
+                    try (PreparedStatement ps = con.prepareStatement(sql)) {
+                        ps.setBoolean(1, activo);
+                        ps.setString(2, ruc);
+                        ps.setBoolean(3, activo);
 
-            ps.setBoolean(1, activo);
-            ps.setString(2, ruc);
-
-            return ps.executeUpdate() == 1;
-        }
+                        return ps.executeUpdate() == 1;
+                    }
+                });
     }
 
     private void insertarTelefonos(Connection con, String ruc, List<String> telefonos) throws SQLException {
@@ -224,8 +192,14 @@ public class ProveedorDAO {
 
     private List<Proveedor> ejecutarListado(String sql, String ruc) throws SQLException {
 
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+        try (Connection con = Conexion.obtenerConexion()) {
+            return ejecutarListado(con, sql, ruc);
+        }
+    }
+
+    private List<Proveedor> ejecutarListado(Connection con, String sql, String ruc) throws SQLException {
+
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
 
             if (ruc != null) {
                 ps.setString(1, ruc);
@@ -286,7 +260,7 @@ public class ProveedorDAO {
     }
 
     private void validarRuc(String ruc) {
-        if (ruc == null || ruc.isBlank() || ruc.length() != 13) {
+        if (ruc == null || ruc.length() != 13 || ruc.isBlank()) {
             throw new IllegalArgumentException(
                     "El RUC debe tener 13 caracteres.");}
     }
@@ -305,6 +279,9 @@ public class ProveedorDAO {
         if (proveedor.getCorreo().length() > 150) {
             throw new IllegalArgumentException(
                     "El correo no puede superar los 150 caracteres.");}
+        if (!proveedor.getCorreo().matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            throw new IllegalArgumentException("Ingresa un correo electrónico válido.");
+        }
         if (proveedor.getDireccion().length() > 250) {
             throw new IllegalArgumentException(
                     "La dirección no puede superar los 250 caracteres.");}
