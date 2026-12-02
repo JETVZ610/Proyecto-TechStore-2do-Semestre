@@ -507,9 +507,17 @@ public class EmpleadoDAO {
     }
 
     @FunctionalInterface
-    private interface OperacionSQL<T> {
+    interface OperacionSQL<T> {
 
         T ejecutar(Connection con) throws SQLException;
+    }
+
+    <T> T ejecutarTransaccionAutorizada(int idResponsable, OperacionEmpleado permiso,
+                                        OperacionSQL<T> operacion) throws SQLException {
+        return ejecutarTransaccion(con -> {
+            verificarPermiso(con, idResponsable, permiso);
+            return operacion.ejecutar(con);
+        });
     }
 
     private <T> T ejecutarTransaccion(OperacionSQL<T> operacion) throws SQLException {

@@ -1,6 +1,6 @@
 package bitybyte.vista;
 import bitybyte.enums.OperacionEmpleado;
-import bitybyte.vista.paneles.PanelCategorias;
+import bitybyte.vista.paneles.PanelClasificaciones;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
 
@@ -16,7 +16,8 @@ import java.util.Objects;
 public class VentanaEmpleado extends JFrame {
     private PanelInventario panelInventario;
     private PanelResumenInventario panelResumenInventario;
-    private PanelCategorias panelCategorias;
+    private PanelClasificaciones panelCategorias;
+    private PanelClasificaciones panelMarcas;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -145,10 +146,15 @@ public class VentanaEmpleado extends JFrame {
         );
 
         if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS)) {
-            panelCategorias = new PanelCategorias(sesion);
+            panelCategorias = new PanelClasificaciones(sesion, PanelClasificaciones.Tipo.CATEGORIAS);
             contenido.add(panelCategorias, "categorias");
             menuLateral.agregarOpcion("categorias", "Categorías",
                     () -> mostrarPanel("categorias", "Categorías"));
+
+            panelMarcas = new PanelClasificaciones(sesion, PanelClasificaciones.Tipo.MARCAS);
+            contenido.add(panelMarcas, "marcas");
+            menuLateral.agregarOpcion("marcas", "Marcas",
+                    () -> mostrarPanel("marcas", "Marcas"));
         }
 
         mostrarPanel("resumen", "Resumen");
@@ -158,7 +164,7 @@ public class VentanaEmpleado extends JFrame {
 
         OperacionEmpleado permiso = switch (id) {
             case "resumen", "inventario" -> OperacionEmpleado.GESTIONAR_PRODUCTOS;
-            case "categorias" -> OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS;
+            case "categorias", "marcas" -> OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS;
             default -> null;
         };
         if (permiso != null && !sesion.puedeRealizar(permiso)) {
@@ -178,14 +184,19 @@ public class VentanaEmpleado extends JFrame {
             panelInventario.abrirInventario();
         } else if ("categorias".equals(id)) {
 
-            panelCategorias.cargarCategorias();
+            panelCategorias.cargarClasificaciones();
+
+        } else if ("marcas".equals(id)) {
+
+            panelMarcas.cargarClasificaciones();
         }
     }
 
 
     private void cerrarSesion() {
         if ((panelInventario != null && panelInventario.estaGuardando())
-                || (panelCategorias != null && panelCategorias.estaGuardando())) {
+                || (panelCategorias != null && panelCategorias.estaGuardando())
+                || (panelMarcas != null && panelMarcas.estaGuardando())) {
 
             JOptionPane.showMessageDialog(
                     this,

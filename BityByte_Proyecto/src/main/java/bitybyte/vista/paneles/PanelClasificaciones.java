@@ -1,8 +1,8 @@
 package bitybyte.vista.paneles;
 
 import bitybyte.DAO.CategoriaDAO;
+import bitybyte.DAO.MarcaDAO;
 import bitybyte.enums.OperacionEmpleado;
-import bitybyte.modelo.inventario.Categoria;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 
@@ -14,41 +14,65 @@ import javax.swing.table.TableRowSorter;
 import java.awt.*;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 
-public class PanelCategorias extends JPanel {
+public class PanelClasificaciones extends JPanel {
+
+    public enum Tipo {
+        CATEGORIAS("Categoría", "categorías"),
+        MARCAS("Marca", "marcas");
+
+        private final String nombre;
+        private final String plural;
+
+        Tipo(String nombre, String plural) {
+            this.nombre = nombre;
+            this.plural = plural;
+        }
+    }
+
+    private record Fila(int id, String nombre, boolean activa) {}
 
     private final Sesion sesion;
     private final CategoriaDAO categoriaDAO = new CategoriaDAO();
-    private final JButton btnNueva = new JButton("+ Nueva categoría");
+    private final MarcaDAO marcaDAO = new MarcaDAO();
+    private final Tipo tipo;
+    private final String nombre;
+    private final JButton btnNueva;
     private final JButton btnActualizar = new JButton("Actualizar");
     private final JButton btnEditar = new JButton("Editar nombre");
     private final JButton btnEstado = new JButton("Cambiar estado");
     private final JTextField txtBuscar = new JTextField();
     private final JLabel lblMensaje = new JLabel(" ");
 
-    private final DefaultTableModel modelo =
-            new DefaultTableModel(new String[]{"ID", "Categoría", "Estado"}, 0) {
-                @Override
-                public boolean isCellEditable(int fila, int columna) {
-                    return false;
-                }
-            };
-    private final JTable tabla = new JTable(modelo);
-    private final TableRowSorter<DefaultTableModel> filtros = new TableRowSorter<>(modelo);
-    private List<Categoria> categorias = List.of();
+    private final DefaultTableModel modelo;
+    private final JTable tabla;
+    private final TableRowSorter<DefaultTableModel> filtros;
+    private List<Fila> filas = List.of();
     private boolean ocupado;
     private boolean guardando;
     private boolean cargaCorrecta;
 
-    public PanelCategorias(Sesion sesion) {
+    public PanelClasificaciones(Sesion sesion, Tipo tipo) {
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS)) {
             throw new IllegalArgumentException("Se requiere un empleado autorizado.");
         }
 
         this.sesion = sesion;
+        this.tipo = tipo;
+        nombre = tipo.nombre.toLowerCase(Locale.ROOT);
+        btnNueva = new JButton("+ Nueva " + nombre);
+        modelo = new DefaultTableModel(new String[]{"ID", tipo.nombre, "Estado"}, 0) {
+            @Override
+            public boolean isCellEditable(int fila, int columna) {
+                return false;
+            }
+        };
+        tabla = new JTable(modelo);
+        filtros = new TableRowSorter<>(modelo);
         setLayout(new BorderLayout(0, 16));
         setBackground(Tema.FONDO);
         setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
@@ -60,7 +84,7 @@ public class PanelCategorias extends JPanel {
     private void inicializarComponentes() {
         JPanel encabezado = new JPanel(new BorderLayout(10, 12));
         encabezado.setOpaque(false);
-        JLabel titulo = new JLabel("Gestión de categorías");
+        JLabel titulo = new JLabel("Gestión de " + tipo.plural);
         titulo.setFont(Tema.FUENTE_TITULO);
         encabezado.add(titulo, BorderLayout.NORTH);
 
@@ -106,43 +130,57 @@ public class PanelCategorias extends JPanel {
         });
 
         tabla.getSelectionModel().addListSelectionListener(e -> actualizarControles());
-        btnActualizar.addActionListener(e -> cargarCategorias());
+        btnActualizar.addActionListener(e -> cargarClasificaciones());
         btnNueva.addActionListener(e -> editarNombre(null));
         btnEditar.addActionListener(e -> {
-            Categoria categoria = obtenerSeleccionada();
-            if (categoria != null) {
-                editarNombre(categoria);
+            Fila fila = obtenerSeleccionada();
+            if (fila != null) {
+                editarNombre(fila);
             }
         });
         btnEstado.addActionListener(e -> cambiarEstado());
     }
 
-    public void cargarCategorias() {
-        cargarCategorias(null, Tema.TEXTO_SECUNDARIO);
+    public void cargarClasificaciones() {
+        cargarClasificaciones(null, Tema.TEXTO_SECUNDARIO);
     }
 
-    private void cargarCategorias(String mensaje, Color color) {
+    private void cargarClasificaciones(String mensaje, Color color) {
         if (ocupado) {
             return;
         }
 
-        mostrarMensaje("Cargando categorías...", Tema.TEXTO_SECUNDARIO);
-        ejecutar(() -> categoriaDAO.listar(sesion.getIdPersona()), listas -> {
+        mostrarMensaje("Cargando " + tipo.plural + "...", Tema.TEXTO_SECUNDARIO);
+        ejecutar(this::listar, listas -> {
             cargaCorrecta = true;
-            mostrarCategorias(listas);
-            mostrarMensaje(mensaje == null ? "Selecciona una categoría para gestionarla." : mensaje, color);
+            mostrarClasificaciones(listas);
+            mostrarMensaje(mensaje == null ? "Selecciona una " + nombre + " para gestionarla." : mensaje, color);
         }, mensaje != null && Tema.EXITO.equals(color)
                 ? mensaje + " Actualiza para volver a cargar la lista."
-                : "No fue posible cargar las categorías. Pulsa Actualizar para reintentar.", false);
+                : "No fue posible cargar las " + tipo.plural + ". Pulsa Actualizar para reintentar.", false);
     }
 
-    private void mostrarCategorias(List<Categoria> listas) {
+    private List<Fila> listar() throws SQLException {
+        int responsable = sesion.getIdPersona();
+        if (tipo == Tipo.CATEGORIAS) {
+            return categoriaDAO.listar(responsable).stream()
+                    .map(categoria -> new Fila(categoria.getIdCategoria(), categoria.getNombre(),
+                            categoria.estaActivo()))
+                    .toList();
+        }
+
+        return marcaDAO.listar(responsable).stream()
+                .map(marca -> new Fila(marca.getIdMarca(), marca.getNombre(), marca.estaActivo()))
+                .toList();
+    }
+
+    private void mostrarClasificaciones(List<Fila> listas) {
         tabla.clearSelection();
         modelo.setRowCount(0);
-        categorias = listas;
-        for (Categoria categoria : categorias) {
-            modelo.addRow(new Object[]{categoria.getIdCategoria(), categoria.getNombre(),
-                    categoria.estaActivo() ? "Activa" : "Inactiva"});
+        filas = listas;
+        for (Fila fila : filas) {
+            modelo.addRow(new Object[]{fila.id(), fila.nombre(),
+                    fila.activa() ? "Activa" : "Inactiva"});
         }
     }
 
@@ -152,19 +190,19 @@ public class PanelCategorias extends JPanel {
                 : RowFilter.regexFilter("(?iu)" + Pattern.quote(texto), 0, 1));
     }
 
-    private Categoria obtenerSeleccionada() {
+    private Fila obtenerSeleccionada() {
         int fila = tabla.getSelectedRow();
         if (fila < 0) {
             return null;
         }
         int indice = tabla.convertRowIndexToModel(fila);
-        return indice < categorias.size() ? categorias.get(indice) : null;
+        return indice < filas.size() ? filas.get(indice) : null;
     }
 
-    private void editarNombre(Categoria categoria) {
-        String titulo = categoria == null ? "Nueva categoría" : "Editar categoría";
-        String anterior = categoria == null ? "" : categoria.getNombre();
-        String texto = (String) JOptionPane.showInputDialog(this, "Nombre de la categoría",
+    private void editarNombre(Fila fila) {
+        String titulo = (fila == null ? "Nueva " : "Editar ") + nombre;
+        String anterior = fila == null ? "" : fila.nombre();
+        String texto = (String) JOptionPane.showInputDialog(this, "Nombre de la " + nombre,
                 titulo, JOptionPane.PLAIN_MESSAGE, null, null, anterior);
         if (texto == null) {
             return;
@@ -180,35 +218,45 @@ public class PanelCategorias extends JPanel {
         }
 
         int responsable = sesion.getIdPersona();
-        if (categoria == null) {
-            guardar(() -> categoriaDAO.insertar(nombre, responsable) != null, "Categoría creada.");
+        if (fila == null) {
+            guardar(() -> tipo == Tipo.CATEGORIAS ? categoriaDAO.insertar(nombre, responsable) != null
+                    : marcaDAO.insertar(nombre, responsable) != null, tipo.nombre + " creada.");
         } else {
-            guardar(() -> categoriaDAO.actualizar(categoria, nombre, responsable), "Nombre actualizado.");
+            guardar(() -> tipo == Tipo.CATEGORIAS
+                    ? categoriaDAO.actualizar(fila.id(), anterior, nombre, responsable)
+                    : marcaDAO.actualizar(fila.id(), anterior, nombre, responsable),
+                    "Nombre actualizado.");
         }
     }
 
     private void cambiarEstado() {
-        Categoria categoria = obtenerSeleccionada();
-        if (categoria == null) {
+        Fila fila = obtenerSeleccionada();
+        if (fila == null) {
             return;
         }
 
-        boolean activar = !categoria.estaActivo();
+        boolean activar = !fila.activa();
         String accion = activar ? "Activar" : "Desactivar";
-        String mensaje = "¿" + accion + " la categoría «" + categoria.getNombre() + "»?";
+        String mensaje = "¿" + accion + " la " + nombre + " «" + fila.nombre() + "»?";
         if (!activar) {
-            mensaje += "\nLos productos conservarán su categoría. No se ofrecerá para nuevas asignaciones.";
+            mensaje += "\nLos productos conservarán su " + nombre + ". No se ofrecerá para nuevas asignaciones.";
         }
-        if (JOptionPane.showConfirmDialog(this, mensaje, accion + " categoría",
+        if (JOptionPane.showConfirmDialog(this, mensaje, accion + " " + nombre,
                 JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
             return;
         }
 
-        int id = categoria.getIdCategoria();
         int responsable = sesion.getIdPersona();
-        guardar(() -> activar ? categoriaDAO.activar(id, responsable)
-                : categoriaDAO.desactivar(id, responsable),
-                activar ? "Categoría activada." : "Categoría desactivada.");
+        guardar(() -> cambiarEstado(fila.id(), activar, responsable),
+                tipo.nombre + (activar ? " activada." : " desactivada."));
+    }
+
+    private boolean cambiarEstado(int id, boolean activar, int responsable) throws SQLException {
+        if (tipo == Tipo.CATEGORIAS) {
+            return activar ? categoriaDAO.activar(id, responsable) : categoriaDAO.desactivar(id, responsable);
+        }
+
+        return activar ? marcaDAO.activar(id, responsable) : marcaDAO.desactivar(id, responsable);
     }
 
     private void guardar(Operacion<Boolean> operacion, String mensaje) {
@@ -217,7 +265,7 @@ public class PanelCategorias extends JPanel {
             if (cambiado) {
                 txtBuscar.setText("");
             }
-            cargarCategorias(cambiado ? mensaje : "La categoría cambió desde la última consulta.",
+            cargarClasificaciones(cambiado ? mensaje : "La " + nombre + " cambió desde la última consulta.",
                     cambiado ? Tema.EXITO : Tema.ERROR);
         }, "No se pudo confirmar el cambio. Actualiza la lista antes de reintentar.", true);
     }
@@ -261,7 +309,7 @@ public class PanelCategorias extends JPanel {
 
     private void mostrarFallo(String mensaje) {
         cargaCorrecta = false;
-        mostrarCategorias(List.of());
+        mostrarClasificaciones(List.of());
         mostrarMensaje(mensaje, Tema.ERROR);
     }
 
@@ -272,14 +320,14 @@ public class PanelCategorias extends JPanel {
     }
 
     private void actualizarControles() {
-        Categoria categoria = obtenerSeleccionada();
-        boolean haySeleccion = !ocupado && cargaCorrecta && categoria != null;
+        Fila fila = obtenerSeleccionada();
+        boolean haySeleccion = !ocupado && cargaCorrecta && fila != null;
         btnActualizar.setEnabled(!ocupado);
         btnNueva.setEnabled(!ocupado && cargaCorrecta);
         btnEditar.setEnabled(haySeleccion);
         btnEstado.setEnabled(haySeleccion);
-        btnEstado.setText(categoria == null ? "Cambiar estado"
-                : categoria.estaActivo() ? "Desactivar" : "Activar");
+        btnEstado.setText(fila == null ? "Cambiar estado"
+                : fila.activa() ? "Desactivar" : "Activar");
     }
 
     public boolean estaGuardando() {
