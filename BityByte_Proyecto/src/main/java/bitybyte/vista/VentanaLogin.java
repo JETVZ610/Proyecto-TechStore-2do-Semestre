@@ -21,7 +21,7 @@ public class VentanaLogin extends JFrame {
                     "Cliente online", "Empleado"
             });
 
-    private final JTextField txtCedula = new JTextField();
+    private final JTextField txtCorreo = new JTextField();
 
     private final JPasswordField txtContrasena =
             new JPasswordField();
@@ -140,8 +140,8 @@ public class VentanaLogin extends JFrame {
         subtitulo.setForeground(Tema.TEXTO_SECUNDARIO);
         subtitulo.setAlignmentX(Component.LEFT_ALIGNMENT);
 
-        txtCedula.putClientProperty(
-                "JTextField.placeholderText", "Ingresa tu cédula");
+        txtCorreo.putClientProperty(
+                "JTextField.placeholderText", "Ingresa tu correo electrónico");
 
         txtContrasena.putClientProperty(
                 "JTextField.placeholderText", "Ingresa tu contraseña");
@@ -156,7 +156,7 @@ public class VentanaLogin extends JFrame {
         formulario.add(Box.createVerticalStrut(28));
 
         agregarCampo(formulario, "Tipo de acceso", cmbTipoAcceso);
-        agregarCampo(formulario, "Cédula", txtCedula);
+        agregarCampo(formulario, "Correo electrónico", txtCorreo);
         agregarCampo(formulario, "Contraseña", txtContrasena);
 
         formulario.add(Box.createVerticalStrut(8));
@@ -207,15 +207,16 @@ public class VentanaLogin extends JFrame {
 
     private void iniciarSesion() {
 
-        String cedula = txtCedula.getText().trim();
+        String correo = txtCorreo.getText().trim();
 
-        if (!cedula.matches("[0-9]{10}")) {
+        if (correo.length() > 150
+                || !correo.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
 
             mostrarMensaje(
-                    "La cédula debe contener 10 dígitos.",
+                    "Ingresa un correo electrónico válido.",
                     JOptionPane.WARNING_MESSAGE);
 
-            txtCedula.requestFocusInWindow();
+            txtCorreo.requestFocusInWindow();
 
             return;
         }
@@ -251,7 +252,7 @@ public class VentanaLogin extends JFrame {
 
                                 ClienteOnline cliente =
                                         new ClienteOnlineDAO()
-                                                .autenticar(cedula, clave);
+                                                .autenticar(correo, clave);
 
                                 return cliente == null
                                         ? null
@@ -261,7 +262,7 @@ public class VentanaLogin extends JFrame {
 
                                 Empleado empleado =
                                         new EmpleadoDAO()
-                                                .autenticar(cedula, clave);
+                                                .autenticar(correo, clave);
 
                                 return empleado == null
                                         ? null
@@ -345,7 +346,7 @@ public class VentanaLogin extends JFrame {
     private void establecerProcesando(boolean procesando) {
 
         cmbTipoAcceso.setEnabled(!procesando);
-        txtCedula.setEnabled(!procesando);
+        txtCorreo.setEnabled(!procesando);
         txtContrasena.setEnabled(!procesando);
         btnIngresar.setEnabled(!procesando);
 

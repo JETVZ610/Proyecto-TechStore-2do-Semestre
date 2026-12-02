@@ -6,7 +6,7 @@ import bitybyte.modelo.personas.Direccion;
 import bitybyte.modelo.personas.Empleado;
 import bitybyte.modelo.personas.Persona;
 import bitybyte.modelo.ventas.Carrito;
-
+import bitybyte.utilidades.SeguridadContrasenas;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -102,13 +102,19 @@ public class ClienteOnlineDAO {
         return ejecutarListado(true);
     }
 
-    public ClienteOnline autenticar(String cedula, String contrasena) throws SQLException {
+    public ClienteOnline autenticar(String correo, String contrasena)
+            throws SQLException {
 
-        ClienteOnline cliente = buscarPorCedula(cedula);
+        Persona persona = personaDAO.buscarPorCorreo(correo);
+
+        if (persona == null) {
+            return null;
+        }
+
+        ClienteOnline cliente = buscarPorId(persona.getIdPersona());
 
         if (cliente == null
                 || !cliente.validarCredenciales(contrasena)) {
-
             return null;
         }
 
@@ -136,6 +142,7 @@ public class ClienteOnlineDAO {
         }
 
         return ejecutarTransaccion(con -> {
+            String hash = SeguridadContrasenas.generarHash(contrasena);
 
             Persona persona = buscarPersonaParaRegistro(
                     con, cedula
@@ -184,7 +191,7 @@ public class ClienteOnlineDAO {
             try (PreparedStatement ps = con.prepareStatement(sql)) {
 
                 ps.setInt(1, idPersona);
-                ps.setNString(2, contrasena);
+                ps.setNString(2, hash);
 
                 if (ps.executeUpdate() != 1) {
 
@@ -199,7 +206,7 @@ public class ClienteOnlineDAO {
 
             return new ClienteOnline(
                     persona,
-                    contrasena,
+                    hash,
                     carrito,
                     true
             );
@@ -226,13 +233,14 @@ public class ClienteOnlineDAO {
             );
 
             if (cliente == null
-                    || !cliente.cambiarContrasena(actual, nueva)) {
+                    || !cliente.validarCredenciales(actual)) {
 
                 return false;
             }
 
             return actualizarContrasena(
-                    con, idPersona, nueva
+                    con, idPersona,
+                    SeguridadContrasenas.generarHash(nueva)
             );
         });
     }
@@ -264,7 +272,7 @@ public class ClienteOnlineDAO {
         try (Connection con = Conexion.obtenerConexion();
              PreparedStatement ps = con.prepareStatement(sql)) {
 
-            ps.setNString(1, nueva);
+            ps.setNString(1, SeguridadContrasenas.generarHash(nueva));
             ps.setString(2, cedula);
             ps.setString(3, correo);
 
