@@ -12,6 +12,8 @@ import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -24,6 +26,8 @@ public class PanelProveedores extends JPanel {
     private final Sesion sesion;
     private final ProveedorDAO proveedorDAO = new ProveedorDAO();
     private final JButton btnRegistrar = new JButton("Registrar proveedor");
+    private final JButton btnRegistrarProducto = new JButton("Registrar producto ofrecido");
+    private final JButton btnOfertas = new JButton("Ofertas");
     private final JButton btnActualizar = new JButton("Actualizar");
     private final JButton btnDetalle = new JButton("Ver detalle");
     private final JButton btnEditar = new JButton("Editar");
@@ -66,15 +70,28 @@ public class PanelProveedores extends JPanel {
         encabezado.add(titulo, BorderLayout.NORTH);
 
         txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar por RUC o razón social...");
-        encabezado.add(txtBuscar, BorderLayout.CENTER);
 
         JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         acciones.setOpaque(false);
         Tema.aplicarBotonPrincipal(btnRegistrar);
-        acciones.add(btnActualizar);
         acciones.add(btnRegistrar);
-        encabezado.add(acciones, BorderLayout.EAST);
-        add(encabezado, BorderLayout.NORTH);
+        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
+            acciones.add(btnRegistrarProducto);
+        }
+        encabezado.add(acciones, BorderLayout.CENTER);
+        JPanel busqueda = new JPanel(new BorderLayout(8, 0));
+        busqueda.setOpaque(false);
+        busqueda.add(txtBuscar, BorderLayout.CENTER);
+        JPanel consultas = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        consultas.setOpaque(false);
+        consultas.add(btnActualizar);
+        consultas.add(btnOfertas);
+        busqueda.add(consultas, BorderLayout.EAST);
+        JPanel superior = new JPanel(new BorderLayout(0, 8));
+        superior.setOpaque(false);
+        superior.add(encabezado, BorderLayout.NORTH);
+        superior.add(busqueda, BorderLayout.CENTER);
+        add(superior, BorderLayout.NORTH);
 
         tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tabla.setRowHeight(40);
@@ -110,6 +127,9 @@ public class PanelProveedores extends JPanel {
         tabla.getSelectionModel().addListSelectionListener(e -> actualizarControles());
         btnActualizar.addActionListener(e -> cargarProveedores());
         btnRegistrar.addActionListener(e -> abrirFormulario(null));
+        btnRegistrarProducto.addActionListener(e -> abrirRegistroProducto());
+        btnOfertas.addActionListener(e -> new DialogoOfertas(
+                SwingUtilities.getWindowAncestor(this), sesion).abrir());
         btnDetalle.addActionListener(e -> mostrarDetalle());
         btnEditar.addActionListener(e -> {
             Proveedor proveedor = obtenerSeleccionado();
@@ -186,6 +206,30 @@ public class PanelProveedores extends JPanel {
         detalle.setCaretPosition(0);
         JOptionPane.showMessageDialog(this, new JScrollPane(detalle), "Detalle del proveedor",
                 JOptionPane.PLAIN_MESSAGE);
+    }
+
+    private void abrirRegistroProducto() {
+        Window ventana = SwingUtilities.getWindowAncestor(this);
+        JDialog dialogo = new JDialog(ventana, "Registrar producto ofrecido",
+                Dialog.ModalityType.APPLICATION_MODAL);
+        PanelRegistroProducto registro = new PanelRegistroProducto(sesion, producto -> {
+            dialogo.dispose();
+            mostrarMensaje("Producto #" + producto.getIdProducto() + " registrado como pendiente.", Tema.EXITO);
+        }, dialogo::dispose);
+
+        dialogo.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        dialogo.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent evento) {
+                registro.solicitarCancelacion();
+            }
+        });
+        registro.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+        dialogo.setContentPane(registro);
+        dialogo.setSize(Math.min(850, ventana.getWidth()), Math.min(650, ventana.getHeight()));
+        dialogo.setLocationRelativeTo(this);
+        registro.cargarOpciones();
+        dialogo.setVisible(true);
     }
 
     private void abrirFormulario(Proveedor original) {
@@ -354,6 +398,8 @@ public class PanelProveedores extends JPanel {
         boolean haySeleccion = !ocupado && cargaCorrecta && proveedor != null;
         btnActualizar.setEnabled(!ocupado);
         btnRegistrar.setEnabled(!ocupado && cargaCorrecta);
+        btnRegistrarProducto.setEnabled(!ocupado && cargaCorrecta);
+        btnOfertas.setEnabled(!ocupado && cargaCorrecta);
         btnDetalle.setEnabled(haySeleccion);
         btnEditar.setEnabled(haySeleccion);
         btnEstado.setEnabled(haySeleccion);

@@ -10,10 +10,12 @@ import bitybyte.modelo.inventario.Categoria;
 import bitybyte.modelo.inventario.Marca;
 import bitybyte.modelo.inventario.Producto;
 import bitybyte.sesion.Sesion;
+import bitybyte.utilidades.CargadorImagenes.Seleccion;
 import bitybyte.utilidades.Tema;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -24,7 +26,7 @@ class DialogoEdicionProducto extends JDialog {
     private final Producto producto;
     private final JTextField txtNombre = new JTextField(30);
     private final JTextArea txtDescripcion = new JTextArea(3, 30);
-    private final JTextField txtImagen = new JTextField();
+    private final SelectorImagenProducto selectorImagen;
     private final JComboBox<Opcion> cmbCategoria = new JComboBox<>();
     private final JComboBox<Opcion> cmbMarca = new JComboBox<>();
     private final JTextField txtPrecio = new JTextField();
@@ -48,6 +50,7 @@ class DialogoEdicionProducto extends JDialog {
         }
         this.sesion = sesion;
         this.producto = producto;
+        selectorImagen = new SelectorImagenProducto(producto.getImagenProducto());
 
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         inicializarFormulario();
@@ -63,7 +66,6 @@ class DialogoEdicionProducto extends JDialog {
         txtDescripcion.setText(producto.getDescripcionTecnica());
         txtDescripcion.setLineWrap(true);
         txtDescripcion.setWrapStyleWord(true);
-        txtImagen.setText(producto.getImagenProducto());
         if (producto.getPrecioVenta() != null) {
             txtPrecio.setText(BigDecimal.valueOf(producto.getPrecioVenta()).toPlainString());
         }
@@ -75,7 +77,7 @@ class DialogoEdicionProducto extends JDialog {
 
         agregarCampo(campos, "Nombre", txtNombre);
         agregarCampo(campos, "Descripción técnica", new JScrollPane(txtDescripcion));
-        agregarCampo(campos, "Imagen", txtImagen);
+        agregarCampo(campos, "Imagen", selectorImagen);
         agregarCampo(campos, "Categoría", cmbCategoria);
         agregarCampo(campos, "Marca", cmbMarca);
         agregarCampo(campos, "Precio de venta", txtPrecio);
@@ -168,9 +170,14 @@ class DialogoEdicionProducto extends JDialog {
     }
 
     private void guardar() {
+        if (selectorImagen.estaCargando()) {
+            mostrarError("Espera a que termine de cargar la imagen.");
+            return;
+        }
+
         String nombre = txtNombre.getText().trim();
         String descripcion = txtDescripcion.getText().trim();
-        String imagen = txtImagen.getText().trim();
+        Seleccion imagen = selectorImagen.getSeleccion();
         int categoria = cmbCategoria.getItemAt(cmbCategoria.getSelectedIndex()).id();
         int marca = cmbMarca.getItemAt(cmbMarca.getSelectedIndex()).id();
         BigDecimal precio;
@@ -227,7 +234,7 @@ class DialogoEdicionProducto extends JDialog {
         setDefaultCloseOperation(guardando ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
         txtNombre.setEditable(!guardando);
         txtDescripcion.setEditable(!guardando);
-        txtImagen.setEditable(!guardando);
+        selectorImagen.habilitarSeleccion(!guardando);
         txtPrecio.setEditable(!guardando && producto.estaActivo());
         txtMinimo.setEditable(!guardando && producto.estaActivo());
         cmbCategoria.setEnabled(!guardando);
@@ -240,6 +247,10 @@ class DialogoEdicionProducto extends JDialog {
 
     private void mostrarFallo(ExecutionException e, String mensaje) {
         Throwable causa = e.getCause();
+        if (causa instanceof IOException) {
+            mostrarError("No se pudo guardar la imagen en la carpeta del proyecto.");
+            return;
+        }
         mostrarError(causa instanceof IllegalArgumentException || causa instanceof IllegalStateException
                 || causa instanceof SecurityException ? causa.getMessage() : mensaje);
     }
