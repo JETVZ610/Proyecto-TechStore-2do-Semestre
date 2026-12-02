@@ -3,6 +3,7 @@ package bitybyte.modelo.personas;
 import bitybyte.interfaces.Autenticable;
 import bitybyte.interfaces.Desactivable;
 import bitybyte.modelo.ventas.Carrito;
+import bitybyte.utilidades.SeguridadContrasenas;
 
 public class ClienteOnline extends Cliente implements Desactivable, Autenticable {
     private String contrasena;
@@ -27,18 +28,26 @@ public class ClienteOnline extends Cliente implements Desactivable, Autenticable
     public boolean puedeComprarEnLinea() {return activo;}
 
     @Override
-    public boolean validarCredenciales(String contrasena){return activo && this.contrasena.equals(contrasena);}
+    public boolean validarCredenciales(String contrasena) {
+        return activo && SeguridadContrasenas.verificar(
+                contrasena, this.contrasena
+        );
+    }
 
     @Override
-    public boolean cambiarContrasena(String actual, String nueva){
-        if(!activo || nueva == null || nueva.isBlank()){
-            return false;}
+    public boolean cambiarContrasena(String actual, String nueva) {
+        if (!activo || nueva == null || nueva.isBlank()) {
+            return false;
+        }
 
-        if(this.contrasena.equals(actual)){
-            this.contrasena = nueva;
-            return true;}
+        if (!validarCredenciales(actual)) {
+            return false;
+        }
 
-        return false;
+        this.contrasena =
+                SeguridadContrasenas.generarHash(nueva);
+
+        return true;
     }
 
     @Override

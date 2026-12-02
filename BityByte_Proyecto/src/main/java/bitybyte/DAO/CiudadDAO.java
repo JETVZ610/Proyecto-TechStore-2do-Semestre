@@ -28,7 +28,7 @@ public class CiudadDAO {
 
                 if (rs.next()) {
                     return new Ciudad(
-                            rs.getInt("ID_Ciudad"),
+                                        rs.getInt("ID_Ciudad"),
                             rs.getString("Nombre_Ciudad"),
                             rs.getString("Provincia"));}}
         }

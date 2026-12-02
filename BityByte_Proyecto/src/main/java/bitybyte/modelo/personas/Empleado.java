@@ -3,6 +3,7 @@ package bitybyte.modelo.personas;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.interfaces.Autenticable;
 import bitybyte.interfaces.Desactivable;
+import bitybyte.utilidades.SeguridadContrasenas;
 
 public class Empleado implements Autenticable, Desactivable {
     private final String codEmpleado;
@@ -56,17 +57,26 @@ public class Empleado implements Autenticable, Desactivable {
     public boolean puedeRealizar(OperacionEmpleado operacion){return activo && rol.permiteOperacion(operacion);}
 
     @Override
-    public boolean validarCredenciales(String contrasena){return activo && this.contrasena.equals(contrasena);}
+    public boolean validarCredenciales(String contrasena) {
+        return activo && SeguridadContrasenas.verificar(
+                contrasena, this.contrasena
+        );
+    }
 
     @Override
-    public boolean cambiarContrasena(String actual, String nueva){
-        if(!activo || nueva == null || nueva.isBlank()){
-            return false;}
-        if(this.contrasena.equals(actual)){
-            this.contrasena = nueva;
-            return true;}
+    public boolean cambiarContrasena(String actual, String nueva) {
+        if (!activo || nueva == null || nueva.isBlank()) {
+            return false;
+        }
 
-        return false;
+        if (!validarCredenciales(actual)) {
+            return false;
+        }
+
+        this.contrasena =
+                SeguridadContrasenas.generarHash(nueva);
+
+        return true;
     }
 
     @Override

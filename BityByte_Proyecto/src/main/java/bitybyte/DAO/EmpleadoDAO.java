@@ -6,7 +6,7 @@ import bitybyte.modelo.personas.Direccion;
 import bitybyte.modelo.personas.Empleado;
 import bitybyte.modelo.personas.Persona;
 import bitybyte.modelo.personas.RolEmpleado;
-
+import bitybyte.utilidades.SeguridadContrasenas;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,14 +83,18 @@ public class EmpleadoDAO {
         return ejecutarListado(true);
     }
 
-    public Empleado autenticar(String cedula, String contrasena)
-            throws SQLException {
+    public Empleado autenticar(String correo, String contrasena) throws SQLException {
 
-        Empleado empleado = buscarPorCedula(cedula);
+        Persona persona = personaDAO.buscarPorCorreo(correo);
+
+        if (persona == null) {
+            return null;
+        }
+
+        Empleado empleado = buscarPorId(persona.getIdPersona());
 
         if (empleado == null
                 || !empleado.validarCredenciales(contrasena)) {
-
             return null;
         }
 
@@ -111,6 +115,7 @@ public class EmpleadoDAO {
 
         validarCodigo(codEmpleado);
         validarContrasena(contrasena);
+        String hash = SeguridadContrasenas.generarHash(contrasena);
 
         return ejecutarTransaccion(con -> {
 
@@ -169,7 +174,7 @@ public class EmpleadoDAO {
             Empleado empleado = new Empleado(
                     codEmpleado,
                     persona,
-                    contrasena,
+                    hash,
                     true,
                     rol
             );
@@ -187,7 +192,7 @@ public class EmpleadoDAO {
 
                 ps.setInt(1, persona.getIdPersona());
                 ps.setString(2, codEmpleado);
-                ps.setNString(3, contrasena);
+                ps.setNString(3, hash);
                 ps.setInt(4, idRol);
 
                 if (ps.executeUpdate() != 1) {
@@ -259,13 +264,14 @@ public class EmpleadoDAO {
             );
 
             if (empleado == null
-                    || !empleado.cambiarContrasena(actual, nueva)) {
+                    || !empleado.validarCredenciales(actual)) {
 
                 return false;
             }
 
             return actualizarContrasena(
-                    con, idPersona, nueva
+                    con, idPersona,
+                    SeguridadContrasenas.generarHash(nueva)
             );
         });
     }
@@ -314,7 +320,7 @@ public class EmpleadoDAO {
             try (PreparedStatement ps =
                          con.prepareStatement(sql)) {
 
-                ps.setNString(1, nueva);
+                ps.setNString(1, SeguridadContrasenas.generarHash(nueva));
                 ps.setInt(2, persona.getIdPersona());
                 ps.setString(3, correo);
 
