@@ -1,6 +1,7 @@
 package bitybyte.DAO;
 
 import bitybyte.DAO.SuministraDAO.OfertaCompra;
+import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.database.Conexion;
 import bitybyte.enums.EstadoProducto;
 import bitybyte.enums.OperacionEmpleado;
@@ -9,7 +10,6 @@ import bitybyte.modelo.inventario.Producto;
 
 import java.math.BigDecimal;
 import java.sql.*;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -21,7 +21,7 @@ public class CompraDAO {
     private final ProductoDAO productoDAO = new ProductoDAO();
     private final SuministraDAO suministraDAO = new SuministraDAO();
 
-    public record IVA(int id, BigDecimal porcentaje) {}
+    private final TasaIVADAO tasaIVADAO = new TasaIVADAO();
     public record DatosCompra(List<OfertaCompra> ofertas, IVA iva) {}
     public record LineaCompra(OfertaCompra oferta, int cantidad, BigDecimal precioVenta, Integer stockMinimo) {}
     public record Movimiento(int idProducto, String producto, int cantidad, BigDecimal precioUnitario) {
@@ -44,7 +44,8 @@ public class CompraDAO {
             empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_COMPRAS);
             verificarProveedorActivo(con, ruc, false);
             List<OfertaCompra> ofertas = suministraDAO.listarParaCompra(con, ruc);
-            return new DatosCompra(ofertas, consultarIVA(con, fechaServidor(con).toLocalDate(), false));
+            return new DatosCompra(ofertas, tasaIVADAO.consultarIVA(
+                    con, tasaIVADAO.fechaServidor(con).toLocalDate(), false));
         }
     }
 
@@ -70,8 +71,8 @@ public class CompraDAO {
                         precios.add(vigente);
                     }
 
-                    LocalDateTime fecha = fechaServidor(con);
-                    IVA vigente = consultarIVA(con, fecha.toLocalDate(), true);
+                    LocalDateTime fecha = tasaIVADAO.fechaServidor(con);
+                    IVA vigente = tasaIVADAO.consultarIVA(con, fecha.toLocalDate(), true);
                     if (vigente.id() != ivaMostrado.id()
                             || vigente.porcentaje().compareTo(ivaMostrado.porcentaje()) != 0) {
                         throw new IllegalStateException("El IVA cambió. Actualiza y revisa los importes.");
@@ -115,35 +116,6 @@ public class CompraDAO {
                 if (!rs.next()) {
                     throw new IllegalStateException("El proveedor ya no está activo.");
                 }
-            }
-        }
-    }
-
-    private LocalDateTime fechaServidor(Connection con) throws SQLException {
-        try (PreparedStatement ps = con.prepareStatement("SELECT SYSDATETIME()");
-             ResultSet rs = ps.executeQuery()) {
-            rs.next();
-            return rs.getTimestamp(1).toLocalDateTime();
-        }
-    }
-
-    private IVA consultarIVA(Connection con, LocalDate fecha, boolean bloquear) throws SQLException {
-        String tabla = bloquear ? "TASA_IVA WITH (HOLDLOCK)" : "TASA_IVA";
-        String sql = "SELECT ID_IVA, Porcentaje FROM " + tabla
-                + " WHERE Fecha_Inicio <= ? AND (Fecha_Fin IS NULL OR Fecha_Fin >= ?)";
-        try (PreparedStatement ps = con.prepareStatement(sql)) {
-            ps.setDate(1, Date.valueOf(fecha));
-            ps.setDate(2, Date.valueOf(fecha));
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    throw new IllegalStateException("No hay una tasa de IVA vigente en la fecha de la compra.");
-                }
-                IVA iva = new IVA(rs.getInt("ID_IVA"), rs.getBigDecimal("Porcentaje"));
-                if (rs.next()) {
-                    throw new IllegalStateException("Hay más de una tasa de IVA vigente en la fecha de la compra.");
-                }
-                return iva;
             }
         }
     }

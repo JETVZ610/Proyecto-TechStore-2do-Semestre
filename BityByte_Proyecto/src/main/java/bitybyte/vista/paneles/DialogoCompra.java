@@ -2,7 +2,7 @@ package bitybyte.vista.paneles;
 
 import bitybyte.DAO.CompraDAO;
 import bitybyte.DAO.CompraDAO.DatosCompra;
-import bitybyte.DAO.CompraDAO.IVA;
+import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.DAO.CompraDAO.LineaCompra;
 import bitybyte.DAO.SuministraDAO.OfertaCompra;
 import bitybyte.enums.EstadoProducto;

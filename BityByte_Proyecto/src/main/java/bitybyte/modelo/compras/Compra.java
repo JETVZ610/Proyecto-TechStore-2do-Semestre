@@ -7,7 +7,6 @@ import bitybyte.modelo.personas.Empleado;
 import bitybyte.modelo.ventas.TasaIVA;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,9 +16,8 @@ public class Compra {
     public record Totales(BigDecimal subtotal, BigDecimal iva, BigDecimal total) {}
 
     public static Totales calcularTotales(BigDecimal subtotal, BigDecimal porcentajeIVA) {
-        BigDecimal iva = subtotal.multiply(porcentajeIVA).movePointLeft(2)
-                .setScale(2, RoundingMode.HALF_UP);
-        return new Totales(subtotal, iva, subtotal.add(iva));
+        TasaIVA.Importes importes = TasaIVA.calcularImportes(subtotal, porcentajeIVA);
+        return new Totales(importes.subtotal(), importes.iva(), importes.total());
     }
 
     public static void validarCondicionesIniciales(BigDecimal precioVenta, Integer stockMinimo) {
