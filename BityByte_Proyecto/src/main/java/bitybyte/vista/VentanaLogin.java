@@ -5,8 +5,10 @@ import bitybyte.DAO.EmpleadoDAO;
 import bitybyte.modelo.personas.ClienteOnline;
 import bitybyte.modelo.personas.Empleado;
 import bitybyte.sesion.Sesion;
+import bitybyte.sesion.Sesion.TipoAcceso;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.paneles.DialogoRegistroClienteOnline;
+import bitybyte.vista.componentes.DialogoContrasena;
 
 import javax.swing.*;
 import java.awt.*;
@@ -32,6 +34,7 @@ public class VentanaLogin extends JFrame {
 
     private final Consumer<Sesion> alAutenticar;
     private final JButton btnCrearCuenta = new JButton("Crear cuenta de cliente online");
+    private final JButton btnRecuperar = new JButton("Recuperar contraseña");
 
     public VentanaLogin(Consumer<Sesion> alAutenticar) {
 
@@ -47,6 +50,7 @@ public class VentanaLogin extends JFrame {
 
         btnIngresar.addActionListener(e -> iniciarSesion());
         btnCrearCuenta.addActionListener(e -> abrirRegistroCliente());
+        btnRecuperar.addActionListener(e -> abrirRecuperacion());
         cmbTipoAcceso.addActionListener(e -> btnCrearCuenta.setVisible(cmbTipoAcceso.getSelectedIndex() == 0));
 
         getRootPane().setDefaultButton(btnIngresar);
@@ -157,7 +161,7 @@ public class VentanaLogin extends JFrame {
         formulario.add(titulo);
         formulario.add(Box.createVerticalStrut(6));
         formulario.add(subtitulo);
-        formulario.add(Box.createVerticalStrut(28));
+        formulario.add(Box.createVerticalStrut(18));
 
         agregarCampo(formulario, "Tipo de acceso", cmbTipoAcceso);
         agregarCampo(formulario, "Correo electrónico", txtCorreo);
@@ -168,6 +172,8 @@ public class VentanaLogin extends JFrame {
         formulario.add(Box.createVerticalStrut(8));
         configurarTamano(btnCrearCuenta, 32);
         formulario.add(btnCrearCuenta);
+        configurarTamano(btnRecuperar, 32);
+        formulario.add(btnRecuperar);
         formulario.add(Box.createVerticalGlue());
 
         JLabel pie = new JLabel("Bit&Byte · 2026");
@@ -198,7 +204,7 @@ public class VentanaLogin extends JFrame {
         panel.add(etiqueta);
         panel.add(Box.createVerticalStrut(6));
         panel.add(componente);
-        panel.add(Box.createVerticalStrut(16));
+        panel.add(Box.createVerticalStrut(10));
     }
 
     private void configurarTamano(JComponent componente,
@@ -219,6 +225,16 @@ public class VentanaLogin extends JFrame {
             txtContrasena.setText("");
             mostrarMensaje("Cuenta creada. Ya puedes ingresar como cliente online.",
                     JOptionPane.INFORMATION_MESSAGE);
+            txtContrasena.requestFocusInWindow();
+        }
+    }
+
+    private void abrirRecuperacion() {
+        TipoAcceso tipo = cmbTipoAcceso.getSelectedIndex() == 0 ? TipoAcceso.CLIENTE_ONLINE : TipoAcceso.EMPLEADO;
+        String correo = DialogoContrasena.recuperar(this, tipo, txtCorreo.getText().trim());
+        if (correo != null) {
+            txtCorreo.setText(correo);
+            txtContrasena.setText("");
             txtContrasena.requestFocusInWindow();
         }
     }
@@ -356,6 +372,7 @@ public class VentanaLogin extends JFrame {
         txtContrasena.setEnabled(!procesando);
         btnIngresar.setEnabled(!procesando);
         btnCrearCuenta.setEnabled(!procesando);
+        btnRecuperar.setEnabled(!procesando);
 
         btnIngresar.setText(
                 procesando ? "Validando..." : "Ingresar");
