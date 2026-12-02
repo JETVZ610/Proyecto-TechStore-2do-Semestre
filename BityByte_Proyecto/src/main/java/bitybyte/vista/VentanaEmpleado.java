@@ -1,6 +1,7 @@
 package bitybyte.vista;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.vista.paneles.PanelClasificaciones;
+import bitybyte.vista.paneles.PanelClientes;
 import bitybyte.vista.paneles.PanelProveedores;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
@@ -20,6 +21,7 @@ public class VentanaEmpleado extends JFrame {
     private PanelClasificaciones panelCategorias;
     private PanelClasificaciones panelMarcas;
     private PanelProveedores panelProveedores;
+    private PanelClientes panelClientes;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -116,6 +118,7 @@ public class VentanaEmpleado extends JFrame {
             contenido.add(inicio, "inicio");
             menuLateral.agregarOpcion("inicio", "Inicio",
                     () -> mostrarPanel("inicio", "Inicio"));
+            agregarClientes();
             mostrarPanel("inicio", "Inicio");
             return;
         }
@@ -166,7 +169,17 @@ public class VentanaEmpleado extends JFrame {
                     () -> mostrarPanel("proveedores", "Proveedores"));
         }
 
+        agregarClientes();
         mostrarPanel("resumen", "Resumen");
+    }
+
+    private void agregarClientes() {
+        if (sesion.puedeRealizar(OperacionEmpleado.REGISTRAR_VENTA_LOCAL)) {
+            panelClientes = new PanelClientes(sesion);
+            contenido.add(panelClientes, "clientes");
+            menuLateral.agregarOpcion("clientes", "Clientes",
+                    () -> mostrarPanel("clientes", "Clientes"));
+        }
     }
 
     private void mostrarPanel(String id, String titulo) {
@@ -175,6 +188,7 @@ public class VentanaEmpleado extends JFrame {
             case "resumen", "inventario" -> OperacionEmpleado.GESTIONAR_PRODUCTOS;
             case "categorias", "marcas" -> OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS;
             case "proveedores" -> OperacionEmpleado.GESTIONAR_PROVEEDORES;
+            case "clientes" -> OperacionEmpleado.REGISTRAR_VENTA_LOCAL;
             default -> null;
         };
         if (permiso != null && !sesion.puedeRealizar(permiso)) {
@@ -210,7 +224,8 @@ public class VentanaEmpleado extends JFrame {
     private void cerrarSesion() {
         if ((panelCategorias != null && panelCategorias.estaGuardando())
                 || (panelMarcas != null && panelMarcas.estaGuardando())
-                || (panelProveedores != null && panelProveedores.estaGuardando())) {
+                || (panelProveedores != null && panelProveedores.estaGuardando())
+                || (panelClientes != null && panelClientes.estaGuardando())) {
 
             JOptionPane.showMessageDialog(
                     this,

@@ -32,6 +32,8 @@ public class PanelProveedores extends JPanel {
     private final JButton btnDetalle = new JButton("Ver detalle");
     private final JButton btnEditar = new JButton("Editar");
     private final JButton btnEstado = new JButton("Cambiar estado");
+    private final JButton btnComprar = new JButton("Comprar");
+    private final JButton btnHistorial = new JButton("Historial de compras");
     private final JTextField txtBuscar = new JTextField();
     private final JLabel lblMensaje = new JLabel(" ");
     private final DefaultTableModel modelo =
@@ -110,6 +112,11 @@ public class PanelProveedores extends JPanel {
         accionesFila.add(btnDetalle);
         accionesFila.add(btnEditar);
         accionesFila.add(btnEstado);
+        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_COMPRAS)) {
+            accionesFila.add(btnHistorial);
+            Tema.aplicarBotonPrincipal(btnComprar);
+            accionesFila.add(btnComprar);
+        }
         lblMensaje.setFont(Tema.FUENTE_PEQUENA);
         pie.add(lblMensaje, BorderLayout.CENTER);
         pie.add(accionesFila, BorderLayout.EAST);
@@ -138,6 +145,8 @@ public class PanelProveedores extends JPanel {
             }
         });
         btnEstado.addActionListener(e -> cambiarEstado());
+        btnComprar.addActionListener(e -> abrirCompra());
+        btnHistorial.addActionListener(e -> abrirHistorialCompras());
     }
 
     public void cargarProveedores() {
@@ -206,6 +215,25 @@ public class PanelProveedores extends JPanel {
         detalle.setCaretPosition(0);
         JOptionPane.showMessageDialog(this, new JScrollPane(detalle), "Detalle del proveedor",
                 JOptionPane.PLAIN_MESSAGE);
+    }
+
+    private void abrirCompra() {
+        Proveedor proveedor = obtenerSeleccionado();
+        if (proveedor == null || !proveedor.estaActivo()) {
+            return;
+        }
+        Integer idCompra = new DialogoCompra(
+                SwingUtilities.getWindowAncestor(this), sesion, proveedor).abrir();
+        if (idCompra != null) {
+            mostrarMensaje("Compra #" + idCompra + " confirmada.", Tema.EXITO);
+        }
+    }
+
+    private void abrirHistorialCompras() {
+        Proveedor proveedor = obtenerSeleccionado();
+        if (proveedor != null) {
+            new DialogoHistorialCompras(SwingUtilities.getWindowAncestor(this), sesion, proveedor).abrir();
+        }
     }
 
     private void abrirRegistroProducto() {
@@ -403,6 +431,8 @@ public class PanelProveedores extends JPanel {
         btnDetalle.setEnabled(haySeleccion);
         btnEditar.setEnabled(haySeleccion);
         btnEstado.setEnabled(haySeleccion);
+        btnComprar.setEnabled(haySeleccion && proveedor.estaActivo());
+        btnHistorial.setEnabled(haySeleccion);
         btnEstado.setText(proveedor == null ? "Cambiar estado"
                 : proveedor.estaActivo() ? "Desactivar" : "Activar");
     }

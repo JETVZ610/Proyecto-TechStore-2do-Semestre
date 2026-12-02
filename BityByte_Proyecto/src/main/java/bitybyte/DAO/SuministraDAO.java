@@ -1,6 +1,7 @@
 package bitybyte.DAO;
 
 import bitybyte.database.Conexion;
+import bitybyte.enums.EstadoProducto;
 import bitybyte.enums.OperacionEmpleado;
 
 import java.math.BigDecimal;
@@ -17,6 +18,52 @@ public class SuministraDAO {
 
     public record Oferta(int idProducto, String ruc, String proveedor, String producto,
                          boolean proveedorActivo, String estadoProducto, BigDecimal precio) {}
+
+    public record OfertaCompra(int idProducto, String nombre, EstadoProducto estado, BigDecimal precio) {
+        @Override
+        public String toString() {
+            return "#" + idProducto + " · " + nombre + " · $" + precio.toPlainString();
+        }
+    }
+
+    List<OfertaCompra> listarParaCompra(Connection con, String ruc) throws SQLException {
+        String sql = """
+                SELECT p.ID_Producto, p.Nombre_Producto, p.Estado_Producto, s.Precio_Compra_Ofrecido
+                FROM SUMINISTRA s
+                INNER JOIN PRODUCTO p ON p.ID_Producto = s.ID_Producto
+                INNER JOIN PROVEEDOR pr ON pr.RUC = s.RUC_Proveedor
+                WHERE s.RUC_Proveedor = ? AND pr.Activo = 1
+                  AND p.Estado_Producto IN ('Activo', 'Pendiente')
+                ORDER BY p.Nombre_Producto, p.ID_Producto
+                """;
+        List<OfertaCompra> ofertas = new ArrayList<>();
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, ruc);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    EstadoProducto estado = rs.getString("Estado_Producto").equalsIgnoreCase("Activo")
+                            ? EstadoProducto.ACTIVO : EstadoProducto.PENDIENTE;
+                    ofertas.add(new OfertaCompra(rs.getInt("ID_Producto"), rs.getNString("Nombre_Producto"),
+                            estado, rs.getBigDecimal("Precio_Compra_Ofrecido")));
+                }
+            }
+        }
+        return ofertas;
+    }
+
+    BigDecimal precioParaConfirmar(Connection con, String ruc, int idProducto) throws SQLException {
+        String sql = """
+                SELECT Precio_Compra_Ofrecido FROM SUMINISTRA WITH (UPDLOCK, HOLDLOCK)
+                WHERE RUC_Proveedor = ? AND ID_Producto = ?
+                """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, ruc);
+            ps.setInt(2, idProducto);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getBigDecimal(1) : null;
+            }
+        }
+    }
 
     public List<Oferta> listar(int idResponsable) throws SQLException {
         String sql = """
