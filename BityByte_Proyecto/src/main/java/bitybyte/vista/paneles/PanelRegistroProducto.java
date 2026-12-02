@@ -10,7 +10,6 @@ import bitybyte.modelo.inventario.Categoria;
 import bitybyte.modelo.inventario.Marca;
 import bitybyte.modelo.inventario.Producto;
 import bitybyte.modelo.compras.Proveedor;
-import bitybyte.modelo.personas.Empleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 
@@ -399,6 +398,8 @@ public class PanelRegistroProducto extends JPanel {
                     protected DatosFormulario doInBackground()
                             throws Exception {
 
+                        new EmpleadoDAO().verificarPermiso(sesion.getIdPersona(),
+                                OperacionEmpleado.GESTIONAR_PRODUCTOS);
                         return new DatosFormulario(
                                 new CategoriaDAO().listarActivas(),
                                 new MarcaDAO().listarActivas(),
@@ -461,8 +462,9 @@ public class PanelRegistroProducto extends JPanel {
 
                         } catch (ExecutionException e) {
 
-                            mostrarError(
-                                    "No se pudieron cargar las opciones.");
+                            mostrarError(e.getCause() instanceof SecurityException
+                                    ? e.getCause().getMessage()
+                                    : "No se pudieron cargar las opciones.");
 
                         } finally {
 
@@ -638,25 +640,14 @@ public class PanelRegistroProducto extends JPanel {
                     protected Producto doInBackground()
                             throws Exception {
 
-                        Empleado empleado =
-                                new EmpleadoDAO().buscarPorId(
-                                        sesion.getIdPersona());
-
-                        if (empleado == null
-                                || !empleado.puedeRealizar(
-                                OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
-
-                            throw new SecurityException(
-                                    "El empleado no tiene permisos vigentes.");
-                        }
-
                         return new ProductoDAO().insertar(
                                 nombre,
                                 descripcion,
                                 imagen,
                                 idCategoria,
                                 idMarca,
-                                precios
+                                precios,
+                                sesion.getIdPersona()
                         );
                     }
 

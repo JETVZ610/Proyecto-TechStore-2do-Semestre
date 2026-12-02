@@ -386,7 +386,15 @@ public class EmpleadoDAO {
         }
     }
 
-    private Empleado verificarPermiso(
+    public void verificarPermiso(int idResponsable,
+                                 OperacionEmpleado operacion) throws SQLException {
+
+        try (Connection con = Conexion.obtenerConexion()) {
+            verificarPermiso(con, idResponsable, operacion);
+        }
+    }
+
+    Empleado verificarPermiso(
             Connection con,
             int idResponsable,
             OperacionEmpleado operacion) throws SQLException {
