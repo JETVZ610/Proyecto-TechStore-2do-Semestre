@@ -1,6 +1,7 @@
 package bitybyte.DAO;
 
 import bitybyte.database.Conexion;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.inventario.Categoria;
 
 import java.sql.Connection;
@@ -13,6 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class CategoriaDAO {
+
+    private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
     public Categoria buscarPorId(int idCategoria) throws SQLException {
 
@@ -33,11 +36,14 @@ public class CategoriaDAO {
         return null;
     }
 
-    public List<Categoria> listar() throws SQLException {
+    public List<Categoria> listar(int idResponsable) throws SQLException {
         String sql = "SELECT ID_Categoria, Nombre_Categoria, Activo "
                 + "FROM CATEGORIA ORDER BY Nombre_Categoria";
 
-        return ejecutarListado(sql);
+        try (Connection con = Conexion.obtenerConexion()) {
+            verificarPermiso(con, idResponsable);
+            return ejecutarListado(con, sql);
+        }
     }
 
     public List<Categoria> listarActivas() throws SQLException {
@@ -46,96 +52,111 @@ public class CategoriaDAO {
                 + "FROM CATEGORIA WHERE Activo = 1 "
                 + "ORDER BY Nombre_Categoria";
 
-        return ejecutarListado(sql);
+        try (Connection con = Conexion.obtenerConexion()) {
+            return ejecutarListado(con, sql);
+        }
     }
 
-    public Categoria insertar(String nombre) throws SQLException {
+    public Categoria insertar(String nombre, int idResponsable) throws SQLException {
 
         validarNombre(nombre);
 
         String sql = "INSERT INTO CATEGORIA (Nombre_Categoria, Activo) "
                 + "VALUES (?, 1)";
 
-        try (Connection con = Conexion.obtenerConexion()) {
-            con.setAutoCommit(false);
+        return ejecutarCambio(idResponsable, con -> {
+            try (PreparedStatement ps = con.prepareStatement(
+                    sql, Statement.RETURN_GENERATED_KEYS)) {
 
-            try {
-                Categoria categoria;
+                ps.setNString(1, nombre);
 
-                try (PreparedStatement ps = con.prepareStatement(
-                        sql, Statement.RETURN_GENERATED_KEYS)) {
+                if (ps.executeUpdate() != 1) {
+                    throw new SQLException("No se pudo insertar la categoría.");
+                }
 
-                    ps.setString(1, nombre);
-
-                    if (ps.executeUpdate() != 1) {
-                        throw new SQLException(
-                                "No se pudo insertar la categoría.");}
-
-                    try (ResultSet rs = ps.getGeneratedKeys()) {
-
-                        if (!rs.next()) {
-                            throw new SQLException(
-                                    "No se pudo recuperar el ID generado.");}
-
-                        categoria = new Categoria(
-                                rs.getInt(1),
-                                nombre,
-                                true
-                        );
+                try (ResultSet rs = ps.getGeneratedKeys()) {
+                    if (!rs.next()) {
+                        throw new SQLException("No se pudo recuperar el ID generado.");
                     }
+
+                    return new Categoria(rs.getInt(1), nombre, true);
                 }
-
-                con.commit();
-
-                return categoria;
-
-            } catch (SQLException | RuntimeException e) {
-
-                try {
-                    con.rollback();
-                } catch (SQLException errorRollback) {
-                    e.addSuppressed(errorRollback);
-                }
-
-                throw e;
             }
-        }
+        });
     }
 
-    public boolean actualizar(int idCategoria, String nombre) throws SQLException {
+    public boolean actualizar(Categoria original, String nombre, int idResponsable) throws SQLException {
 
         validarNombre(nombre);
 
         String sql = "UPDATE CATEGORIA "
                 + "SET Nombre_Categoria = ? "
-                + "WHERE ID_Categoria = ?";
+                + "WHERE ID_Categoria = ? AND Nombre_Categoria = ?";
 
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+        return ejecutarCambio(idResponsable, con -> {
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
 
-            ps.setString(1, nombre);
-            ps.setInt(2, idCategoria);
+                ps.setNString(1, nombre);
+                ps.setInt(2, original.getIdCategoria());
+                ps.setNString(3, original.getNombre());
 
-            return ps.executeUpdate() == 1;
-        }
+                return ps.executeUpdate() == 1;
+            }
+        });
     }
 
-    public boolean activar(int idCategoria) throws SQLException {return cambiarEstado(idCategoria, true);}
-    public boolean desactivar(int idCategoria) throws SQLException {return cambiarEstado(idCategoria, false);}
+    public boolean activar(int idCategoria, int idResponsable) throws SQLException {
+        return cambiarEstado(idCategoria, true, idResponsable);
+    }
 
-    private boolean cambiarEstado(int idCategoria, boolean activo) throws SQLException {
+    public boolean desactivar(int idCategoria, int idResponsable) throws SQLException {
+        return cambiarEstado(idCategoria, false, idResponsable);
+    }
+
+    private boolean cambiarEstado(int idCategoria, boolean activo, int idResponsable) throws SQLException {
 
         String sql = "UPDATE CATEGORIA "
                 + "SET Activo = ? "
-                + "WHERE ID_Categoria = ?";
+                + "WHERE ID_Categoria = ? AND Activo <> ?";
 
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
+        return ejecutarCambio(idResponsable, con -> {
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setBoolean(1, activo);
+                ps.setInt(2, idCategoria);
+                ps.setBoolean(3, activo);
 
-            ps.setBoolean(1, activo);
-            ps.setInt(2, idCategoria);
+                return ps.executeUpdate() == 1;
+            }
+        });
+    }
 
-            return ps.executeUpdate() == 1;
+    private void verificarPermiso(Connection con, int idResponsable) throws SQLException {
+        empleadoDAO.verificarPermiso(con, idResponsable,
+                OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS);
+    }
+
+    @FunctionalInterface
+    private interface Cambio<T> {
+        T ejecutar(Connection con) throws SQLException;
+    }
+
+    private <T> T ejecutarCambio(int idResponsable, Cambio<T> cambio) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            con.setAutoCommit(false);
+
+            try {
+                verificarPermiso(con, idResponsable);
+                T resultado = cambio.ejecutar(con);
+                con.commit();
+                return resultado;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    con.rollback();
+                } catch (SQLException errorRollback) {
+                    e.addSuppressed(errorRollback);
+                }
+                throw e;
+            }
         }
     }
 
@@ -148,12 +169,11 @@ public class CategoriaDAO {
         );
     }
 
-    private List<Categoria> ejecutarListado(String sql) throws SQLException {
+    private List<Categoria> ejecutarListado(Connection con, String sql) throws SQLException {
 
         List<Categoria> categorias = new ArrayList<>();
 
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql);
+        try (PreparedStatement ps = con.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
             while (rs.next()) {

@@ -655,6 +655,18 @@ public class PanelInventario extends JPanel {
 
         navegacion.add(btnVolver);
 
+        JButton btnEditar = new JButton("Editar producto");
+        btnEditar.addActionListener(e -> {
+            DialogoEdicionProducto dialogo = new DialogoEdicionProducto(
+                    SwingUtilities.getWindowAncestor(this), sesion, producto);
+            if (dialogo.editar()) {
+                mensajeRegistro = "Cambios guardados en el producto #" + producto.getIdProducto() + ".";
+                volverAlListado();
+                cargarInventario();
+            }
+        });
+        navegacion.add(btnEditar);
+
         JPanel ficha = crearFichaProducto(producto);
 
         JPanel panel = new JPanel(

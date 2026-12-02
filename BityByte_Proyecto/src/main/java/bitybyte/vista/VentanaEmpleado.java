@@ -1,5 +1,6 @@
 package bitybyte.vista;
 import bitybyte.enums.OperacionEmpleado;
+import bitybyte.vista.paneles.PanelCategorias;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
 
@@ -15,6 +16,7 @@ import java.util.Objects;
 public class VentanaEmpleado extends JFrame {
     private PanelInventario panelInventario;
     private PanelResumenInventario panelResumenInventario;
+    private PanelCategorias panelCategorias;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -142,13 +144,24 @@ public class VentanaEmpleado extends JFrame {
                 () -> mostrarPanel("inventario", "Inventario")
         );
 
+        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS)) {
+            panelCategorias = new PanelCategorias(sesion);
+            contenido.add(panelCategorias, "categorias");
+            menuLateral.agregarOpcion("categorias", "Categorías",
+                    () -> mostrarPanel("categorias", "Categorías"));
+        }
+
         mostrarPanel("resumen", "Resumen");
     }
 
     private void mostrarPanel(String id, String titulo) {
 
-        if (!"inicio".equals(id)
-                && !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
+        OperacionEmpleado permiso = switch (id) {
+            case "resumen", "inventario" -> OperacionEmpleado.GESTIONAR_PRODUCTOS;
+            case "categorias" -> OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS;
+            default -> null;
+        };
+        if (permiso != null && !sesion.puedeRealizar(permiso)) {
             return;
         }
 
@@ -163,16 +176,20 @@ public class VentanaEmpleado extends JFrame {
         } else if ("inventario".equals(id)) {
 
             panelInventario.abrirInventario();
+        } else if ("categorias".equals(id)) {
+
+            panelCategorias.cargarCategorias();
         }
     }
 
 
     private void cerrarSesion() {
-        if (panelInventario != null && panelInventario.estaGuardando()) {
+        if ((panelInventario != null && panelInventario.estaGuardando())
+                || (panelCategorias != null && panelCategorias.estaGuardando())) {
 
             JOptionPane.showMessageDialog(
                     this,
-                    "Espera a que finalice el registro del producto.",
+                    "Espera a que finalice el guardado.",
                     "Bit&Byte",
                     JOptionPane.WARNING_MESSAGE
             );
