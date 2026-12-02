@@ -5,7 +5,6 @@ import bitybyte.DAO.ClienteDAO;
 import bitybyte.DAO.ClienteDAO.Consulta;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.personas.Ciudad;
-import bitybyte.modelo.personas.Direccion;
 import bitybyte.modelo.personas.Persona;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
@@ -14,7 +13,6 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -32,13 +30,6 @@ public class PanelClientes extends JPanel {
     private Consulta consulta;
     private boolean ocupado;
     private boolean guardando;
-
-    private record OpcionCiudad(Ciudad ciudad) {
-        @Override
-        public String toString() {
-            return ciudad.getNombreCiudad() + ", " + ciudad.getProvincia();
-        }
-    }
 
     public PanelClientes(Sesion sesion) {
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.REGISTRAR_VENTA_LOCAL)) {
@@ -184,49 +175,16 @@ public class PanelClientes extends JPanel {
         JDialog dialogo = new JDialog(ventana, "Registrar cliente", Dialog.ModalityType.APPLICATION_MODAL);
         dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 
-        JTextField cedulaFija = new JTextField(cedula, 24);
-        cedulaFija.setEditable(false);
-        JTextField nombres = new JTextField();
-        JTextField apellidos = new JTextField();
-        JTextField correo = new JTextField();
-        JComboBox<OpcionCiudad> ciudad = new JComboBox<>();
-        for (Ciudad opcion : ciudades) {
-            ciudad.addItem(new OpcionCiudad(opcion));
-        }
-        ciudad.setSelectedIndex(-1);
-        JTextField principal = new JTextField();
-        JTextField secundaria = new JTextField();
-        JTextField referencia = new JTextField();
-        JTextArea telefonos = new JTextArea(3, 24);
-
-        JPanel campos = new JPanel(new GridBagLayout());
-        campos.setBorder(BorderFactory.createEmptyBorder(12, 16, 4, 16));
-        agregarCampo(campos, "Cédula", cedulaFija);
-        agregarCampo(campos, "Nombres", nombres);
-        agregarCampo(campos, "Apellidos", apellidos);
-        agregarCampo(campos, "Correo electrónico", correo);
-        agregarCampo(campos, "Ciudad", ciudad);
-        agregarCampo(campos, "Calle principal", principal);
-        agregarCampo(campos, "Calle secundaria (opcional)", secundaria);
-        agregarCampo(campos, "Referencia (opcional)", referencia);
-        agregarCampo(campos, "Teléfonos (uno por línea)", new JScrollPane(telefonos));
+        FormularioPersona campos = new FormularioPersona(cedula, null, ciudades);
 
         JButton guardar = new JButton("Guardar");
         JButton cancelar = new JButton("Cancelar");
-        List<JComponent> entradas = List.of(nombres, apellidos, correo, ciudad,
-                principal, secundaria, referencia, telefonos);
         Tema.aplicarBotonPrincipal(guardar);
         cancelar.addActionListener(e -> dialogo.dispose());
         guardar.addActionListener(e -> {
             Persona datos;
             try {
-                OpcionCiudad seleccion = (OpcionCiudad) ciudad.getSelectedItem();
-                Direccion direccion = new Direccion(seleccion == null ? null : seleccion.ciudad(),
-                        principal.getText().trim(), secundaria.getText().trim(), referencia.getText().trim());
-                List<String> contactos = Arrays.stream(telefonos.getText().split("\\R"))
-                        .map(String::trim).filter(texto -> !texto.isEmpty()).toList();
-                datos = new Persona(0, cedula, nombres.getText().trim(), apellidos.getText().trim(),
-                        correo.getText().trim(), contactos, direccion);
+                datos = campos.obtenerDatos();
             } catch (IllegalArgumentException ex) {
                 mostrarErrorFormulario(dialogo, ex.getMessage());
                 return;
@@ -235,12 +193,12 @@ public class PanelClientes extends JPanel {
             dialogo.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             guardar.setEnabled(false);
             cancelar.setEnabled(false);
-            entradas.forEach(entrada -> entrada.setEnabled(false));
+            campos.habilitarCampos(false);
             guardar(cedula, datos, mensaje -> {
                 dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
                 guardar.setEnabled(true);
                 cancelar.setEnabled(true);
-                entradas.forEach(entrada -> entrada.setEnabled(true));
+                campos.habilitarCampos(true);
                 mostrarErrorFormulario(dialogo, mensaje);
             }, dialogo::dispose);
         });
@@ -261,21 +219,6 @@ public class PanelClientes extends JPanel {
 
     private void mostrarErrorFormulario(JDialog dialogo, String mensaje) {
         JOptionPane.showMessageDialog(dialogo, mensaje, "Registrar cliente", JOptionPane.WARNING_MESSAGE);
-    }
-
-    private void agregarCampo(JPanel panel, String etiqueta, JComponent campo) {
-        GridBagConstraints posicion = new GridBagConstraints();
-        posicion.gridy = panel.getComponentCount() / 2;
-        posicion.anchor = GridBagConstraints.WEST;
-        posicion.insets = new Insets(3, 4, 3, 4);
-        posicion.gridx = 0;
-        JLabel label = new JLabel(etiqueta);
-        label.setLabelFor(campo);
-        panel.add(label, posicion);
-        posicion.gridx = 1;
-        posicion.weightx = 1;
-        posicion.fill = GridBagConstraints.HORIZONTAL;
-        panel.add(campo, posicion);
     }
 
     private void guardar(String cedula, Persona datos, Consumer<String> alFallar, Runnable alCompletar) {
