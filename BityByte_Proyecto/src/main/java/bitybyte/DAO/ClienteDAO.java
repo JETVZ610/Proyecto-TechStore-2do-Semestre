@@ -1,9 +1,9 @@
 package bitybyte.DAO;
 
 import bitybyte.database.Conexion;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.personas.Cliente;
 import bitybyte.modelo.personas.Persona;
-import bitybyte.modelo.personas.Direccion;
 
 import java.sql.*;
 import java.util.ArrayList;
@@ -12,6 +12,7 @@ import java.util.List;
 public class ClienteDAO {
 
     private final PersonaDAO personaDAO = new PersonaDAO();
+    private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
     public Cliente buscarPorId(int idPersona) throws SQLException {
 
@@ -25,19 +26,8 @@ public class ClienteDAO {
         if (idPersona <= 0) {
             throw new IllegalArgumentException("El ID de la persona debe ser positivo.");}
 
-        String sql = "SELECT ID_Persona FROM CLIENTE "
-                + "WHERE ID_Persona = ?";
-
-        try (PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setInt(1, idPersona);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                if (!rs.next()) {
-                    return null;
-                }
-            }
+        if (!existeCliente(con, idPersona, false)) {
+            return null;
         }
 
         Persona persona = personaDAO.buscarPorId(con, idPersona);
@@ -100,49 +90,54 @@ public class ClienteDAO {
         return clientes;
     }
 
-    public Cliente insertar(String cedula, String nombres, String apellidos, String correo, List<String> telefonos, Direccion direccion)
-            throws SQLException {
+    public record Consulta(Persona persona, boolean registradaComoCliente) {}
 
+    public Consulta consultarPresencial(String cedula, int idResponsable) throws SQLException {
         try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.REGISTRAR_VENTA_LOCAL);
+            Persona persona = personaDAO.buscarPorCedula(con, cedula);
+            boolean registrada = persona != null && existeCliente(con, persona.getIdPersona(), false);
+            return new Consulta(persona, registrada);
+        }
+    }
 
-            con.setAutoCommit(false);
+    public Cliente registrarPresencial(String cedula, Persona datosNuevos, int idResponsable) throws SQLException {
+        return empleadoDAO.ejecutarTransaccionAutorizada(idResponsable,
+                OperacionEmpleado.REGISTRAR_VENTA_LOCAL, con -> {
+                    Persona persona = personaDAO.buscarParaRegistro(con, cedula);
+                    if (datosNuevos == null) {
+                        if (persona == null) {
+                            throw new IllegalStateException("No se encontró la persona. Vuelve a buscar la cédula.");
+                        }
+                    } else {
+                        if (persona != null) {
+                            throw new IllegalStateException(
+                                    "La cédula ya está registrada. Vuelve a buscarla para revisar su ficha.");
+                        }
+                        if (!cedula.equals(datosNuevos.getCedula())) {
+                            throw new IllegalArgumentException("La cédula no coincide con la ficha nueva.");
+                        }
+                        persona = insertarPersona(con, datosNuevos);
+                    }
 
-            try {
-                Persona persona = personaDAO.buscarPorCedula(
-                        con, cedula
-                );
+                    return insertar(con, persona);
+                });
+    }
 
-                if (persona == null) {
+    private Persona insertarPersona(Connection con, Persona datos) throws SQLException {
+        String correo = datos.getCorreoElectronico();
+        if (!correo.matches("[^\\s@]+@[^\\s@]+\\.[^\\s@]+")) {
+            throw new IllegalArgumentException("Ingresa un correo electrónico válido.");
+        }
 
-                    persona = personaDAO.insertar(
-                            con,
-                            cedula,
-                            nombres,
-                            apellidos,
-                            correo,
-                            telefonos,
-                            direccion
-                    );
-                }
-
-                Cliente cliente = insertar(con, persona);
-
-                con.commit();
-
-                return cliente;
-
-            } catch (SQLException | RuntimeException e) {
-
-                try {
-                    con.rollback();
-
-                } catch (SQLException errorRollback) {
-
-                    e.addSuppressed(errorRollback);
-                }
-
-                throw e;
+        try {
+            return personaDAO.insertar(con, datos.getCedula(), datos.getNombres(), datos.getApellidos(),
+                    correo, datos.getTelefonos(), datos.getDireccion());
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 2627 || e.getErrorCode() == 2601) {
+                throw new IllegalArgumentException("La cédula o el correo ya pertenece a una persona.", e);
             }
+            throw e;
         }
     }
 
@@ -154,23 +149,8 @@ public class ClienteDAO {
         if (persona == null || persona.getIdPersona() <= 0) {
             throw new IllegalArgumentException("Se requiere una persona registrada.");}
 
-        String sqlConsulta = """
-                SELECT ID_Persona
-                FROM CLIENTE WITH (UPDLOCK, HOLDLOCK)
-                WHERE ID_Persona = ?
-                """;
-
-        try (PreparedStatement ps =
-                     con.prepareStatement(sqlConsulta)) {
-
-            ps.setInt(1, persona.getIdPersona());
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                if (rs.next()) {
-                    return new Cliente(persona);
-                }
-            }
+        if (existeCliente(con, persona.getIdPersona(), true)) {
+            return new Cliente(persona);
         }
 
         String sql = "INSERT INTO CLIENTE (ID_Persona) "
@@ -185,5 +165,16 @@ public class ClienteDAO {
         }
 
         return new Cliente(persona);
+    }
+
+    private boolean existeCliente(Connection con, int idPersona, boolean bloquear) throws SQLException {
+        String tabla = bloquear ? "CLIENTE WITH (UPDLOCK, HOLDLOCK)" : "CLIENTE";
+        String sql = "SELECT 1 FROM " + tabla + " WHERE ID_Persona = ?";
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idPersona);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
     }
 }

@@ -6,11 +6,32 @@ import bitybyte.modelo.inventario.Producto;
 import bitybyte.modelo.personas.Empleado;
 import bitybyte.modelo.ventas.TasaIVA;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
 public class Compra {
+
+    public record Totales(BigDecimal subtotal, BigDecimal iva, BigDecimal total) {}
+
+    public static Totales calcularTotales(BigDecimal subtotal, BigDecimal porcentajeIVA) {
+        BigDecimal iva = subtotal.multiply(porcentajeIVA).movePointLeft(2)
+                .setScale(2, RoundingMode.HALF_UP);
+        return new Totales(subtotal, iva, subtotal.add(iva));
+    }
+
+    public static void validarCondicionesIniciales(BigDecimal precioVenta, Integer stockMinimo) {
+        if (precioVenta == null || precioVenta.signum() <= 0 || precioVenta.scale() > 2
+                || precioVenta.compareTo(new BigDecimal("99999999.99")) > 0) {
+            throw new IllegalArgumentException(
+                    "Ingresa un precio de venta positivo de hasta 99999999.99 y máximo dos decimales.");
+        }
+        if (stockMinimo == null || stockMinimo < 0) {
+            throw new IllegalArgumentException("Ingresa un stock mínimo entero mayor o igual a cero.");
+        }
+    }
     private final int idCompra;
     private final LocalDateTime fechaCompra;
     private final Proveedor proveedor;

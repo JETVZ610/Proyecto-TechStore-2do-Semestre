@@ -98,6 +98,45 @@ public class PersonaDAO {
         }
     }
 
+    Persona buscarParaRegistro(Connection con, String cedula) throws SQLException {
+
+        validarCedula(cedula);
+
+        String sql = """
+                SELECT ID_Persona
+                FROM PERSONA WITH (UPDLOCK, HOLDLOCK)
+                WHERE Cedula = ?
+                """;
+
+        int idPersona;
+
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+
+            ps.setString(1, cedula);
+
+            try (ResultSet rs = ps.executeQuery()) {
+
+                if (!rs.next()) {
+                    return null;
+                }
+
+                idPersona = rs.getInt("ID_Persona");
+            }
+        }
+
+        Persona persona = buscarPorId(
+                con, idPersona
+        );
+
+        if (persona == null) {
+
+            throw new SQLException(
+                    "No se pudieron recuperar los datos personales.");
+        }
+
+        return persona;
+    }
+
     Persona insertar(Connection con,
                      String cedula,
                      String nombres,

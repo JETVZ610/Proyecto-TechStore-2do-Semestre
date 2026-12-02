@@ -58,7 +58,7 @@ public class ProductoDAO {
         }
     }
 
-    private Producto buscarPorId(Connection con, int idProducto, boolean bloquear) throws SQLException {
+    Producto buscarPorId(Connection con, int idProducto, boolean bloquear) throws SQLException {
 
         String sql = CONSULTA_PRODUCTOS.formatted(bloquear ? "WITH (UPDLOCK, HOLDLOCK)" : "")
                 + " WHERE p.ID_Producto = ?";
