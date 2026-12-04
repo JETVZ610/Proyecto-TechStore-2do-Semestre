@@ -79,41 +79,50 @@ public class FinanzasDAO {
             """;
 
     public Resumen consultar(int idEmpleado, LocalDate desde, LocalDate hasta) throws SQLException {
+        validarPeriodo(desde, hasta);
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idEmpleado, OperacionEmpleado.CONSULTAR_FINANZAS);
+            return consultarMovimientos(con, desde, hasta);
+        }
+    }
+
+    static void validarPeriodo(LocalDate desde, LocalDate hasta) {
         if (desde == null || hasta == null || desde.isAfter(hasta)
                 || desde.getYear() < 1 || hasta.getYear() > 9999) {
             throw new IllegalArgumentException("Ingresa un período válido con la fecha inicial antes de la final.");
         }
+    }
 
+    static void asignarPeriodo(PreparedStatement ps, int indice, LocalDate desde, LocalDate hasta)
+            throws SQLException {
+        ps.setTimestamp(indice, Timestamp.valueOf(desde.atStartOfDay()));
+        ps.setTimestamp(indice + 1, Timestamp.valueOf(hasta.atTime(23, 59, 59, 999_999_900)));
+    }
+
+    Resumen consultarMovimientos(Connection con, LocalDate desde, LocalDate hasta) throws SQLException {
         List<Movimiento> movimientos = new ArrayList<>();
         BigDecimal ingresos = BigDecimal.ZERO.setScale(2);
         BigDecimal gastos = BigDecimal.ZERO.setScale(2);
         BigDecimal reembolsos = BigDecimal.ZERO.setScale(2);
-        Timestamp inicio = Timestamp.valueOf(desde.atStartOfDay());
-        Timestamp fin = Timestamp.valueOf(hasta.atTime(23, 59, 59, 999_999_900));
 
-        try (Connection con = Conexion.obtenerConexion()) {
-            empleadoDAO.verificarPermiso(con, idEmpleado, OperacionEmpleado.CONSULTAR_FINANZAS);
-            try (PreparedStatement ps = con.prepareStatement(CONSULTA_MOVIMIENTOS)) {
-                for (int indice = 1; indice <= 5; indice += 2) {
-                    ps.setTimestamp(indice, inicio);
-                    ps.setTimestamp(indice + 1, fin);
-                }
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        Tipo tipo = Tipo.valueOf(rs.getString("Tipo"));
-                        BigDecimal monto = rs.getBigDecimal("Base");
-                        switch (tipo) {
-                            case VENTA_PRESENCIAL, PEDIDO -> ingresos = ingresos.add(monto);
-                            case REEMBOLSO -> reembolsos = reembolsos.add(monto);
-                            case COMPRA -> {
-                                monto = TasaIVA.calcularImportes(monto, rs.getBigDecimal("Porcentaje")).total();
-                                gastos = gastos.add(monto);
-                            }
+        try (PreparedStatement ps = con.prepareStatement(CONSULTA_MOVIMIENTOS)) {
+            for (int indice = 1; indice <= 5; indice += 2) {
+                asignarPeriodo(ps, indice, desde, hasta);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Tipo tipo = Tipo.valueOf(rs.getString("Tipo"));
+                    BigDecimal monto = rs.getBigDecimal("Base");
+                    switch (tipo) {
+                        case VENTA_PRESENCIAL, PEDIDO -> ingresos = ingresos.add(monto);
+                        case REEMBOLSO -> reembolsos = reembolsos.add(monto);
+                        case COMPRA -> {
+                            monto = TasaIVA.calcularImportes(monto, rs.getBigDecimal("Porcentaje")).total();
+                            gastos = gastos.add(monto);
                         }
-                        movimientos.add(new Movimiento(rs.getTimestamp("Fecha").toLocalDateTime(), tipo,
-                                rs.getInt("Referencia"), rs.getNString("Tercero"),
-                                rs.getNString("Metodo"), monto));
                     }
+                    movimientos.add(new Movimiento(rs.getTimestamp("Fecha").toLocalDateTime(), tipo,
+                            rs.getInt("Referencia"), rs.getNString("Tercero"), rs.getNString("Metodo"), monto));
                 }
             }
         }
