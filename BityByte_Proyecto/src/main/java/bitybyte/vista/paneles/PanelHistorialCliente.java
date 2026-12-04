@@ -1,8 +1,10 @@
 package bitybyte.vista.paneles;
 
 import bitybyte.DAO.ClienteOnlineDAO;
+import bitybyte.DAO.PedidoDAO;
 import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.DAO.VentaDAO.VentaHistorica;
+import bitybyte.enums.EstadoPedido;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 
@@ -24,6 +26,7 @@ public class PanelHistorialCliente extends JPanel {
 
     private final Sesion sesion;
     private final JButton btnActualizar = new JButton("Actualizar");
+    private final JButton btnCancelarPedido = new JButton("Cancelar pedido");
     private final JLabel lblMensaje = new JLabel(" ");
     private final JTextArea detalle = new JTextArea();
     private final JComboBox<String> cmbModalidad = new JComboBox<>(new String[]{"Todas las compras", PEDIDO, PRESENCIAL});
@@ -46,6 +49,7 @@ public class PanelHistorialCliente extends JPanel {
     private List<VentaHistorica> ventas = List.of();
     private boolean cargando;
     private boolean cargado;
+    private boolean cancelando;
 
     public PanelHistorialCliente(Sesion sesion) {
         if (sesion == null || !sesion.esClienteOnline()) {
@@ -92,25 +96,35 @@ public class PanelHistorialCliente extends JPanel {
         add(division, BorderLayout.CENTER);
 
         lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        add(lblMensaje, BorderLayout.SOUTH);
+        JPanel pie = new JPanel(new BorderLayout(8, 0));
+        pie.setOpaque(false);
+        pie.add(lblMensaje, BorderLayout.CENTER);
+        pie.add(btnCancelarPedido, BorderLayout.EAST);
+        add(pie, BorderLayout.SOUTH);
         cmbModalidad.addActionListener(e -> filtrar());
         btnActualizar.addActionListener(e -> cargar());
+        btnCancelarPedido.addActionListener(e -> cancelarPedido());
         tabla.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 mostrarDetalle();
             }
         });
+        actualizarControles();
     }
 
     public void cargar() {
-        if (cargando) {
+        VentaHistorica venta = ventaSeleccionada();
+        cargar(venta == null ? 0 : venta.comprobante().venta(), null, Tema.TEXTO_SECUNDARIO);
+    }
+
+    private void cargar(int idVenta, String resultado, Color color) {
+        if (cargando || cancelando) {
             return;
         }
         cargando = true;
         cargado = false;
-        btnActualizar.setEnabled(false);
-        cmbModalidad.setEnabled(false);
         mostrarVentas(List.of());
+        actualizarControles();
         mensaje("Cargando historial...", Tema.TEXTO_SECUNDARIO);
         new SwingWorker<List<VentaHistorica>, Void>() {
             @Override
@@ -122,19 +136,79 @@ public class PanelHistorialCliente extends JPanel {
             protected void done() {
                 try {
                     mostrarVentas(get());
+                    seleccionarVenta(idVenta);
                     cargado = true;
-                    mostrarCantidad();
+                    if (resultado == null) {
+                        mostrarCantidad();
+                    } else {
+                        mensaje(resultado, color);
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     mensaje("Se interrumpió la consulta de compras.", Tema.ERROR);
                 } catch (ExecutionException e) {
                     Throwable causa = e.getCause();
-                    mensaje(causa instanceof SecurityException ? causa.getMessage()
-                            : "No fue posible cargar el historial. Pulsa Actualizar para reintentar.", Tema.ERROR);
+                    String error = causa instanceof SecurityException ? causa.getMessage()
+                            : "No fue posible cargar el historial. Pulsa Actualizar para reintentar.";
+                    mensaje(resultado == null ? error : resultado + " " + error, Tema.ERROR);
                 } finally {
                     cargando = false;
-                    btnActualizar.setEnabled(true);
-                    cmbModalidad.setEnabled(true);
+                    actualizarControles();
+                }
+            }
+        }.execute();
+    }
+
+    private void seleccionarVenta(int idVenta) {
+        for (int i = 0; i < ventas.size(); i++) {
+            if (ventas.get(i).comprobante().venta() == idVenta) {
+                int fila = tabla.convertRowIndexToView(i);
+                if (fila >= 0) {
+                    tabla.setRowSelectionInterval(fila, fila);
+                    tabla.scrollRectToVisible(tabla.getCellRect(fila, 0, true));
+                }
+                return;
+            }
+        }
+    }
+
+    private void cancelarPedido() {
+        VentaHistorica venta = ventaSeleccionada();
+        if (cargando || cancelando || !esCancelable(venta)) {
+            return;
+        }
+
+        int idVenta = venta.comprobante().venta();
+        if (JOptionPane.showConfirmDialog(this, "¿Cancelar el pedido #" + idVenta
+                + "?\nSe registrará el reembolso simulado del pago.",
+                "Cancelar pedido", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        cancelando = true;
+        actualizarControles();
+        mensaje("Cancelando pedido...", Tema.TEXTO_SECUNDARIO);
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                new PedidoDAO().cancelar(sesion.getIdPersona(), idVenta);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                cancelando = false;
+                try {
+                    get();
+                    cargar(idVenta, "Pedido #" + idVenta + " cancelado. Reembolso registrado.", Tema.EXITO);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    cargar(idVenta, "No se pudo confirmar el resultado de la cancelación.", Tema.ERROR);
+                } catch (ExecutionException e) {
+                    Throwable causa = e.getCause();
+                    String error = causa instanceof IllegalStateException || causa instanceof SecurityException
+                            ? causa.getMessage() : "No se pudo confirmar el resultado de la cancelación.";
+                    cargar(idVenta, error, Tema.ERROR);
                 }
             }
         }.execute();
@@ -181,18 +255,36 @@ public class PanelHistorialCliente extends JPanel {
     }
 
     private void mostrarDetalle() {
-        int fila = tabla.getSelectedRow();
-        if (fila < 0) {
-            detalle.setText("");
-            return;
-        }
-        VentaHistorica venta = ventas.get(tabla.convertRowIndexToModel(fila));
-        detalle.setText(DetalleComprobante.formatear(venta));
+        VentaHistorica venta = ventaSeleccionada();
+        detalle.setText(venta == null ? "" : DetalleComprobante.formatear(venta));
         detalle.setCaretPosition(0);
+        actualizarControles();
+    }
+
+    private VentaHistorica ventaSeleccionada() {
+        int fila = tabla.getSelectedRow();
+        return fila < 0 ? null : ventas.get(tabla.convertRowIndexToModel(fila));
+    }
+
+    private boolean esCancelable(VentaHistorica venta) {
+        return venta != null && EstadoPedido.EMPAQUETANDOSE.getEtiqueta().equalsIgnoreCase(venta.estadoPedido());
+    }
+
+    private void actualizarControles() {
+        boolean disponible = !cargando && !cancelando;
+        btnActualizar.setEnabled(disponible);
+        cmbModalidad.setEnabled(disponible);
+        tabla.setEnabled(disponible);
+        btnCancelarPedido.setEnabled(disponible && cargado && esCancelable(ventaSeleccionada()));
+    }
+
+    public boolean estaCancelando() {
+        return cancelando;
     }
 
     private void mensaje(String texto, Color color) {
         lblMensaje.setForeground(color);
         lblMensaje.setText(texto);
+        lblMensaje.setToolTipText(texto);
     }
 }

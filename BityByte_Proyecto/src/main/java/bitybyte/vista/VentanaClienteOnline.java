@@ -172,6 +172,12 @@ public class VentanaClienteOnline extends JFrame {
 
     private void cerrarSesion() {
 
+        if (panelHistorial.estaCancelando()) {
+            JOptionPane.showMessageDialog(this, "Espera a que termine la cancelación del pedido.",
+                    "Cerrar sesión", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
         if (panelPerfil.estaGuardando()) {
             JOptionPane.showMessageDialog(this, "Espera a que termine el guardado del perfil.",
                     "Cerrar sesión", JOptionPane.WARNING_MESSAGE);
