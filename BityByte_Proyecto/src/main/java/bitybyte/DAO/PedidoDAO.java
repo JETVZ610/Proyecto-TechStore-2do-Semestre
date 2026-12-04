@@ -37,6 +37,10 @@ public class PedidoDAO {
 
     public record ResumenPedido(int id, LocalDateTime fecha, String cliente, String cedula, EstadoPedido estado) {}
 
+    public record ProductoOmitido(String nombre, int cantidad) {}
+
+    public record Repeticion(int lineasAgregadas, List<ProductoOmitido> omitidos) {}
+
     public List<ResumenPedido> listarParaGestion(int idEmpleado) throws SQLException {
         String sql = """
                 SELECT pe.ID_Venta, v.Fecha_Venta, p.Nombres, p.Apellidos, p.Cedula, pe.Estado_Pedido
@@ -130,26 +134,64 @@ public class PedidoDAO {
         });
     }
 
-    private record UnidadesVendidas(int idProducto, int cantidad) {}
+    public Repeticion repetirEnCarrito(int idPersona, int idCarrito, int idVenta) throws SQLException {
+        if (idVenta <= 0) {
+            throw new IllegalArgumentException("Selecciona un pedido válido.");
+        }
 
-    private void restituirStock(Connection con, int idVenta) throws SQLException {
+        return clienteDAO.ejecutarTransaccion(con -> {
+            verificarCarritoActivo(con, idPersona, idCarrito);
+            String sql = "SELECT 1 FROM PEDIDO WHERE ID_Venta = ? AND ID_Persona_ClienteOnline = ?";
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setInt(1, idVenta);
+                ps.setInt(2, idPersona);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (!rs.next()) {
+                        throw new IllegalArgumentException("El pedido seleccionado no está disponible para repetir.");
+                    }
+                }
+            }
+
+            int agregadas = 0;
+            List<ProductoOmitido> omitidos = new ArrayList<>();
+            for (UnidadesVendidas linea : consultarUnidadesVendidas(con, idVenta)) {
+                if (carritoDAO.agregarProducto(con, idCarrito, linea.idProducto(), linea.cantidad())) {
+                    agregadas++;
+                } else {
+                    omitidos.add(new ProductoOmitido(linea.producto(), linea.cantidad()));
+                }
+            }
+            return new Repeticion(agregadas, List.copyOf(omitidos));
+        });
+    }
+
+    private record UnidadesVendidas(int idProducto, String producto, int cantidad) {}
+
+    private List<UnidadesVendidas> consultarUnidadesVendidas(Connection con, int idVenta) throws SQLException {
         String consultar = """
-                SELECT ID_Producto, Cantidad FROM DETALLE_VENTA WITH (HOLDLOCK)
-                WHERE ID_Venta = ? ORDER BY ID_Producto
+                SELECT d.ID_Producto, p.Nombre_Producto, d.Cantidad
+                FROM DETALLE_VENTA d WITH (HOLDLOCK)
+                INNER JOIN PRODUCTO p ON p.ID_Producto = d.ID_Producto
+                WHERE d.ID_Venta = ? ORDER BY d.ID_Producto
                 """;
         List<UnidadesVendidas> lineas = new ArrayList<>();
         try (PreparedStatement ps = con.prepareStatement(consultar)) {
             ps.setInt(1, idVenta);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    lineas.add(new UnidadesVendidas(rs.getInt("ID_Producto"), rs.getInt("Cantidad")));
+                    lineas.add(new UnidadesVendidas(rs.getInt("ID_Producto"), rs.getNString("Nombre_Producto"),
+                            rs.getInt("Cantidad")));
                 }
             }
         }
         if (lineas.isEmpty()) {
-            throw new IllegalStateException("El pedido no tiene líneas para restituir al inventario.");
+            throw new IllegalStateException("El pedido no tiene líneas registradas.");
         }
+        return lineas;
+    }
 
+    private void restituirStock(Connection con, int idVenta) throws SQLException {
+        List<UnidadesVendidas> lineas = consultarUnidadesVendidas(con, idVenta);
         String actualizar = """
                 UPDATE PRODUCTO SET Stock = Stock + ?
                 WHERE ID_Producto = ? AND Stock <= ?
@@ -204,9 +246,7 @@ public class PedidoDAO {
     }
 
     private List<Linea> consultarLineas(Connection con, int idPersona, int idCarrito) throws SQLException {
-        if (idPersona <= 0 || idCarrito <= 0 || !carritoDAO.bloquearCarrito(con, idCarrito, idPersona)) {
-            throw new SecurityException("Se requiere un carrito de la cuenta online activa.");
-        }
+        verificarCarritoActivo(con, idPersona, idCarrito);
         Carrito carrito = carritoDAO.buscarPorId(con, idCarrito);
         if (carrito == null || carrito.estaVacio()) {
             throw new IllegalStateException("El carrito está vacío.");
@@ -224,6 +264,12 @@ public class PedidoDAO {
         }
         lineas.sort(Comparator.comparingInt(Linea::idProducto));
         return List.copyOf(lineas);
+    }
+
+    private void verificarCarritoActivo(Connection con, int idPersona, int idCarrito) throws SQLException {
+        if (idPersona <= 0 || idCarrito <= 0 || !carritoDAO.bloquearCarrito(con, idCarrito, idPersona)) {
+            throw new SecurityException("Se requiere un carrito de la cuenta online activa.");
+        }
     }
 
     private void validarDireccion(Direccion direccion) {
