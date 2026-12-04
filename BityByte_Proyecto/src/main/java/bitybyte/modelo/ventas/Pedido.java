@@ -138,16 +138,8 @@ public class Pedido extends Venta {
         if(!empleado.puedeRealizar(OperacionEmpleado.GESTIONAR_PEDIDOS)){
             return false;}
 
-        if(estadoPedido == EstadoPedido.EMPAQUETANDOSE
-                && nuevoEstado == EstadoPedido.EN_CAMINO){
-
-            estadoPedido = EstadoPedido.EN_CAMINO;
-            return true;}
-
-        if(estadoPedido == EstadoPedido.EN_CAMINO
-                && nuevoEstado == EstadoPedido.ENTREGADO){
-
-            estadoPedido = EstadoPedido.ENTREGADO;
+        if(nuevoEstado == estadoPedido.siguienteEntrega()){
+            estadoPedido = nuevoEstado;
             return true;}
 
         return false;
