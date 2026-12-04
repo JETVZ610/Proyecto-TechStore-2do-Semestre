@@ -5,6 +5,7 @@ import bitybyte.vista.paneles.PanelClientes;
 import bitybyte.vista.paneles.PanelEmpleados;
 import bitybyte.vista.paneles.PanelPedidos;
 import bitybyte.vista.paneles.PanelFinanzas;
+import bitybyte.vista.paneles.PanelEstadisticas;
 import bitybyte.vista.paneles.PanelProveedores;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
@@ -29,6 +30,7 @@ public class VentanaEmpleado extends JFrame {
     private PanelEmpleados panelEmpleados;
     private PanelPedidos panelPedidos;
     private PanelFinanzas panelFinanzas;
+    private PanelEstadisticas panelEstadisticas;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -211,6 +213,12 @@ public class VentanaEmpleado extends JFrame {
             contenido.add(panelFinanzas, "finanzas");
             menuLateral.agregarOpcion("finanzas", "Finanzas", () -> mostrarPanel("finanzas", "Finanzas"));
         }
+        if (sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_ESTADISTICAS_FINANCIERAS)) {
+            panelEstadisticas = new PanelEstadisticas(sesion);
+            contenido.add(panelEstadisticas, "estadisticas");
+            menuLateral.agregarOpcion("estadisticas", "Estadísticas",
+                    () -> mostrarPanel("estadisticas", "Estadísticas"));
+        }
     }
 
     private void mostrarPanel(String id, String titulo) {
@@ -223,6 +231,7 @@ public class VentanaEmpleado extends JFrame {
             case "empleados" -> OperacionEmpleado.GESTIONAR_EMPLEADOS;
             case "pedidos" -> OperacionEmpleado.GESTIONAR_PEDIDOS;
             case "finanzas" -> OperacionEmpleado.CONSULTAR_FINANZAS;
+            case "estadisticas" -> OperacionEmpleado.CONSULTAR_ESTADISTICAS_FINANCIERAS;
             default -> null;
         };
         if (permiso != null && !sesion.puedeRealizar(permiso)) {
@@ -263,6 +272,10 @@ public class VentanaEmpleado extends JFrame {
         } else if ("finanzas".equals(id)) {
 
             panelFinanzas.consultar();
+
+        } else if ("estadisticas".equals(id)) {
+
+            panelEstadisticas.consultar();
         }
     }
 
