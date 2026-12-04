@@ -40,7 +40,8 @@ public class VentaDAO {
     }
 
     public record VentaHistorica(Comprobante comprobante, LocalDateTime fechaVenta, String estadoPedido,
-                                 Direccion entrega, String estadoPago, LocalDateTime fechaReembolso) {
+                                 Direccion entrega, String estadoPago, LocalDateTime fechaReembolso,
+                                 String cliente, String cedula) {
         public boolean esPedido() {
             return estadoPedido != null;
         }
@@ -48,13 +49,16 @@ public class VentaDAO {
 
     private static final String CONSULTA_HISTORIAL = """
                 SELECT v.ID_Venta, v.Fecha_Venta, f.ID_Factura, f.Fecha_Emision, m.Nombre, i.Porcentaje,
-                       p.Monto, p.Estado_Pago, p.Fecha_Reembolso,
+                       p.Monto, p.Estado_Pago, p.Fecha_Reembolso, cl.Cedula,
+                       CONCAT(cl.Nombres, N' ', cl.Apellidos) AS Cliente,
                        pe.Estado_Pedido, pe.ID_Ciudad_Envio, c.Nombre_Ciudad, c.Provincia,
                        pe.Calle_Principal_Envio, pe.Calle_Secundaria_Envio, pe.Referencia_Envio,
                        d.ID_Producto, pr.Nombre_Producto, d.Cantidad, d.Precio_Unitario_Venta
                 FROM VENTA v
                 LEFT JOIN VENTA_LOCAL vl ON vl.ID_Venta = v.ID_Venta
                 LEFT JOIN PEDIDO pe ON pe.ID_Venta = v.ID_Venta
+                INNER JOIN PERSONA cl ON cl.ID_Persona = COALESCE(
+                    pe.ID_Persona_ClienteOnline, vl.ID_Persona_Cliente)
                 LEFT JOIN CIUDAD c ON c.ID_Ciudad = pe.ID_Ciudad_Envio
                 INNER JOIN FACTURA f ON f.ID_Venta = v.ID_Venta
                 INNER JOIN TASA_IVA i ON i.ID_IVA = f.ID_IVA
@@ -104,6 +108,8 @@ public class VentaDAO {
             String estadoPago = rs.getNString("Estado_Pago");
             Timestamp reembolso = rs.getTimestamp("Fecha_Reembolso");
             String estadoPedido = rs.getNString("Estado_Pedido");
+            String cliente = rs.getNString("Cliente");
+            String cedula = rs.getString("Cedula");
             Direccion entrega = estadoPedido == null ? null : leerDireccionEntrega(rs);
             List<Linea> lineas = new ArrayList<>();
             do {
@@ -115,7 +121,7 @@ public class VentaDAO {
             Comprobante comprobante = new Comprobante(venta, factura, emision, metodo, porcentaje, monto,
                     List.copyOf(lineas));
             ventas.add(new VentaHistorica(comprobante, fechaVenta, estadoPedido, entrega, estadoPago,
-                    reembolso == null ? null : reembolso.toLocalDateTime()));
+                    reembolso == null ? null : reembolso.toLocalDateTime(), cliente, cedula));
         }
         return ventas;
     }

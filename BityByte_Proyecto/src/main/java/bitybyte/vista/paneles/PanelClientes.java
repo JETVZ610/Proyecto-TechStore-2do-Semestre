@@ -11,6 +11,7 @@ import bitybyte.modelo.personas.Persona;
 import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.utilidades.FacturaPDF.Datos;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -137,15 +138,20 @@ public class PanelClientes extends JPanel {
         JPanel contenido = new JPanel(new BorderLayout(0, 8));
         contenido.add(new JScrollPane(detalle), BorderLayout.CENTER);
 
+        JComboBox<String> selector = new JComboBox<>();
+        for (Comprobante venta : ventas) {
+            selector.addItem("Venta #" + venta.venta() + " · " + venta.fecha().format(FECHA_VENTA));
+        }
         if (ventas.size() > 1) {
-            JComboBox<String> selector = new JComboBox<>();
-            for (Comprobante venta : ventas) {
-                selector.addItem("Venta #" + venta.venta() + " · " + venta.fecha().format(FECHA_VENTA));
-            }
             selector.addActionListener(e -> detalle.setText(
                     formatearComprobante(comprador, ventas.get(selector.getSelectedIndex()))));
             contenido.add(selector, BorderLayout.NORTH);
         }
+        JButton btnFactura = ExportarFactura.crearBoton(() -> new Datos(ventas.get(selector.getSelectedIndex()),
+                comprador.obtenerNombreCompleto(), comprador.getCedula(), "Venta presencial", null, "Pagado"));
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        acciones.add(btnFactura);
+        contenido.add(acciones, BorderLayout.SOUTH);
         detalle.setText(formatearComprobante(comprador, ventas.get(0)));
         detalle.setCaretPosition(0);
         JOptionPane.showMessageDialog(this, contenido, titulo, JOptionPane.INFORMATION_MESSAGE);

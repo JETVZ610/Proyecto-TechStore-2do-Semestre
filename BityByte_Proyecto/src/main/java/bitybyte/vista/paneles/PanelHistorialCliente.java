@@ -7,6 +7,7 @@ import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.DAO.VentaDAO.VentaHistorica;
 import bitybyte.enums.EstadoPedido;
 import bitybyte.sesion.Sesion;
+import bitybyte.utilidades.FacturaPDF.Datos;
 import bitybyte.utilidades.Tema;
 
 import javax.swing.*;
@@ -30,6 +31,7 @@ public class PanelHistorialCliente extends JPanel {
     private final JButton btnActualizar = new JButton("Actualizar");
     private final JButton btnCancelarPedido = new JButton("Cancelar pedido");
     private final JButton btnRepetir = new JButton("Repetir pedido");
+    private final JButton btnFactura = ExportarFactura.crearBoton(this::facturaSeleccionada);
     private final JLabel lblMensaje = new JLabel(" ");
     private final JTextArea detalle = new JTextArea();
     private final JComboBox<String> cmbModalidad = new JComboBox<>(new String[]{"Todas las compras", PEDIDO, PRESENCIAL});
@@ -108,6 +110,7 @@ public class PanelHistorialCliente extends JPanel {
         opciones.setOpaque(false);
         opciones.add(btnCancelarPedido);
         opciones.add(btnRepetir);
+        opciones.add(btnFactura);
         pie.add(opciones, BorderLayout.EAST);
         add(pie, BorderLayout.SOUTH);
         cmbModalidad.addActionListener(e -> filtrar());
@@ -350,6 +353,12 @@ public class PanelHistorialCliente extends JPanel {
         return fila < 0 ? null : ventas.get(tabla.convertRowIndexToModel(fila));
     }
 
+    private Datos facturaSeleccionada() {
+        VentaHistorica venta = cargado && !estaGuardando() ? ventaSeleccionada() : null;
+        return venta == null ? null : new Datos(venta.comprobante(), venta.cliente(), venta.cedula(),
+                venta.esPedido() ? PEDIDO : PRESENCIAL, venta.entrega(), venta.estadoPago());
+    }
+
     private boolean esCancelable(VentaHistorica venta) {
         return venta != null && EstadoPedido.EMPAQUETANDOSE.getEtiqueta().equalsIgnoreCase(venta.estadoPedido());
     }
@@ -362,6 +371,7 @@ public class PanelHistorialCliente extends JPanel {
         VentaHistorica venta = ventaSeleccionada();
         btnCancelarPedido.setEnabled(disponible && cargado && esCancelable(venta));
         btnRepetir.setEnabled(disponible && cargado && venta != null && venta.esPedido());
+        btnFactura.setEnabled(disponible && cargado && venta != null);
     }
 
     public boolean estaGuardando() {

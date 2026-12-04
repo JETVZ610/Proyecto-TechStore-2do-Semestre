@@ -6,6 +6,7 @@ import bitybyte.enums.EstadoPedido;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.utilidades.FacturaPDF.Datos;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
@@ -190,7 +191,13 @@ public class PanelPedidos extends JPanel {
             ficha.setEditable(false);
             ficha.setCaretPosition(0);
             mostrarMensaje("Detalle del pedido #" + pedido.id() + ".", Tema.TEXTO_SECUNDARIO);
-            JOptionPane.showMessageDialog(this, new JScrollPane(ficha),
+            JPanel contenido = new JPanel(new BorderLayout(0, 8));
+            contenido.add(new JScrollPane(ficha), BorderLayout.CENTER);
+            JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+            acciones.add(ExportarFactura.crearBoton(() -> new Datos(detalle.comprobante(), detalle.cliente(),
+                    detalle.cedula(), "Pedido online", detalle.entrega(), detalle.estadoPago())));
+            contenido.add(acciones, BorderLayout.SOUTH);
+            JOptionPane.showMessageDialog(this, contenido,
                     "Detalle del pedido #" + pedido.id(), JOptionPane.INFORMATION_MESSAGE);
         }, this::mostrarError, "No fue posible consultar el detalle del pedido.", false);
     }
