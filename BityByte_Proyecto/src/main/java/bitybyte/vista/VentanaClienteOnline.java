@@ -119,7 +119,10 @@ public class VentanaClienteOnline extends JFrame {
 
         contenido.add(panelCarrito, "carrito");
         contenido.add(panelPerfil, "perfil");
-        panelHistorial = new PanelHistorialCliente(sesion);
+        panelHistorial = new PanelHistorialCliente(sesion, () -> {
+            mostrarPanel("carrito", "Mi carrito");
+            menuLateral.seleccionar("carrito");
+        });
         contenido.add(panelHistorial, "historial");
     }
 
@@ -172,8 +175,8 @@ public class VentanaClienteOnline extends JFrame {
 
     private void cerrarSesion() {
 
-        if (panelHistorial.estaCancelando()) {
-            JOptionPane.showMessageDialog(this, "Espera a que termine la cancelación del pedido.",
+        if (panelHistorial.estaGuardando()) {
+            JOptionPane.showMessageDialog(this, "Espera a que termine la operación del pedido.",
                     "Cerrar sesión", JOptionPane.WARNING_MESSAGE);
             return;
         }

@@ -2,6 +2,7 @@ package bitybyte.vista.paneles;
 
 import bitybyte.DAO.ClienteOnlineDAO;
 import bitybyte.DAO.PedidoDAO;
+import bitybyte.DAO.PedidoDAO.Repeticion;
 import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.DAO.VentaDAO.VentaHistorica;
 import bitybyte.enums.EstadoPedido;
@@ -25,8 +26,10 @@ public class PanelHistorialCliente extends JPanel {
     private static final String PRESENCIAL = "Compra presencial";
 
     private final Sesion sesion;
+    private final Runnable alAbrirCarrito;
     private final JButton btnActualizar = new JButton("Actualizar");
     private final JButton btnCancelarPedido = new JButton("Cancelar pedido");
+    private final JButton btnRepetir = new JButton("Repetir pedido");
     private final JLabel lblMensaje = new JLabel(" ");
     private final JTextArea detalle = new JTextArea();
     private final JComboBox<String> cmbModalidad = new JComboBox<>(new String[]{"Todas las compras", PEDIDO, PRESENCIAL});
@@ -50,12 +53,14 @@ public class PanelHistorialCliente extends JPanel {
     private boolean cargando;
     private boolean cargado;
     private boolean cancelando;
+    private boolean repitiendo;
 
-    public PanelHistorialCliente(Sesion sesion) {
+    public PanelHistorialCliente(Sesion sesion, Runnable alAbrirCarrito) {
         if (sesion == null || !sesion.esClienteOnline()) {
             throw new IllegalArgumentException("Se requiere una sesión de cliente online.");
         }
         this.sesion = sesion;
+        this.alAbrirCarrito = alAbrirCarrito;
         setLayout(new BorderLayout(0, 12));
         setBackground(Tema.FONDO);
         setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
@@ -99,11 +104,16 @@ public class PanelHistorialCliente extends JPanel {
         JPanel pie = new JPanel(new BorderLayout(8, 0));
         pie.setOpaque(false);
         pie.add(lblMensaje, BorderLayout.CENTER);
-        pie.add(btnCancelarPedido, BorderLayout.EAST);
+        JPanel opciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        opciones.setOpaque(false);
+        opciones.add(btnCancelarPedido);
+        opciones.add(btnRepetir);
+        pie.add(opciones, BorderLayout.EAST);
         add(pie, BorderLayout.SOUTH);
         cmbModalidad.addActionListener(e -> filtrar());
         btnActualizar.addActionListener(e -> cargar());
         btnCancelarPedido.addActionListener(e -> cancelarPedido());
+        btnRepetir.addActionListener(e -> repetirPedido());
         tabla.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
                 mostrarDetalle();
@@ -118,7 +128,7 @@ public class PanelHistorialCliente extends JPanel {
     }
 
     private void cargar(int idVenta, String resultado, Color color) {
-        if (cargando || cancelando) {
+        if (cargando || estaGuardando()) {
             return;
         }
         cargando = true;
@@ -174,7 +184,7 @@ public class PanelHistorialCliente extends JPanel {
 
     private void cancelarPedido() {
         VentaHistorica venta = ventaSeleccionada();
-        if (cargando || cancelando || !esCancelable(venta)) {
+        if (cargando || estaGuardando() || !esCancelable(venta)) {
             return;
         }
 
@@ -212,6 +222,80 @@ public class PanelHistorialCliente extends JPanel {
                 }
             }
         }.execute();
+    }
+
+    private void repetirPedido() {
+        VentaHistorica venta = ventaSeleccionada();
+        if (cargando || estaGuardando() || venta == null || !venta.esPedido()) {
+            return;
+        }
+
+        int idVenta = venta.comprobante().venta();
+        if (JOptionPane.showConfirmDialog(this, "¿Agregar al carrito los productos del pedido #" + idVenta
+                + "?\nSe comprobarán la disponibilidad y los precios vigentes.",
+                "Repetir pedido", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+        repitiendo = true;
+        actualizarControles();
+        mensaje("Comprobando disponibilidad...", Tema.TEXTO_SECUNDARIO);
+        new SwingWorker<Repeticion, Void>() {
+            @Override
+            protected Repeticion doInBackground() throws Exception {
+                return new PedidoDAO().repetirEnCarrito(sesion.getIdPersona(), sesion.getIdCarrito(), idVenta);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    mostrarRepeticion(get());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    mensaje("No se pudo confirmar el resultado. Revisa el carrito antes de reintentar.", Tema.ERROR);
+                } catch (ExecutionException e) {
+                    Throwable causa = e.getCause();
+                    String error = causa instanceof IllegalArgumentException || causa instanceof IllegalStateException
+                            || causa instanceof SecurityException ? causa.getMessage()
+                            : "No se pudo confirmar el resultado. Revisa el carrito antes de reintentar.";
+                    mensaje(error, Tema.ERROR);
+                } finally {
+                    repitiendo = false;
+                    actualizarControles();
+                }
+            }
+        }.execute();
+    }
+
+    private void mostrarRepeticion(Repeticion resultado) {
+        String resumen = resultado.lineasAgregadas() == 0 ? "No se agregó ningún producto al carrito."
+                : "Productos agregados al carrito: " + resultado.lineasAgregadas() + ".";
+        mensaje(resumen, resultado.lineasAgregadas() == 0 ? Tema.ADVERTENCIA : Tema.EXITO);
+        StringBuilder texto = new StringBuilder(resumen);
+        if (!resultado.omitidos().isEmpty()) {
+            texto.append("\n\nProductos sin disponibilidad para sumar la cantidad solicitada:");
+            for (var producto : resultado.omitidos()) {
+                texto.append("\n").append(producto.nombre()).append(" · ").append(producto.cantidad());
+            }
+        }
+        if (resultado.lineasAgregadas() > 0) {
+            texto.append("\n\nRevisa las cantidades y los precios vigentes en el carrito.");
+        }
+        JTextArea detalleResultado = new JTextArea(texto.toString(), 8, 42);
+        detalleResultado.setEditable(false);
+        detalleResultado.setLineWrap(true);
+        detalleResultado.setWrapStyleWord(true);
+        detalleResultado.setCaretPosition(0);
+        JScrollPane scroll = new JScrollPane(detalleResultado);
+        if (resultado.lineasAgregadas() == 0) {
+            JOptionPane.showMessageDialog(this, scroll, "Repetir pedido", JOptionPane.INFORMATION_MESSAGE);
+        } else {
+            Object[] opciones = {"Ir al carrito", "Seguir en Mis compras"};
+            int respuesta = JOptionPane.showOptionDialog(this, scroll, "Repetir pedido",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, opciones, opciones[0]);
+            if (respuesta == 0) {
+                alAbrirCarrito.run();
+            }
+        }
     }
 
     private void mostrarVentas(List<VentaHistorica> datos) {
@@ -271,15 +355,17 @@ public class PanelHistorialCliente extends JPanel {
     }
 
     private void actualizarControles() {
-        boolean disponible = !cargando && !cancelando;
+        boolean disponible = !cargando && !estaGuardando();
         btnActualizar.setEnabled(disponible);
         cmbModalidad.setEnabled(disponible);
         tabla.setEnabled(disponible);
-        btnCancelarPedido.setEnabled(disponible && cargado && esCancelable(ventaSeleccionada()));
+        VentaHistorica venta = ventaSeleccionada();
+        btnCancelarPedido.setEnabled(disponible && cargado && esCancelable(venta));
+        btnRepetir.setEnabled(disponible && cargado && venta != null && venta.esPedido());
     }
 
-    public boolean estaCancelando() {
-        return cancelando;
+    public boolean estaGuardando() {
+        return cancelando || repitiendo;
     }
 
     private void mensaje(String texto, Color color) {

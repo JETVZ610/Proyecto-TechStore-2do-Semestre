@@ -127,54 +127,59 @@ public class CarritoDAO {
         validarId(idProducto);
         validarCantidad(cantidad);
 
-        return ejecutarCambio(idCarrito, con -> {
-            int cantidadActual = obtenerCantidad(
-                    con, idCarrito, idProducto
-            );
+        return ejecutarCambio(idCarrito, con -> agregarProducto(con, idCarrito, idProducto, cantidad));
+    }
 
-            long total = (long) cantidadActual + cantidad;
+    boolean agregarProducto(Connection con, int idCarrito, int idProducto, int cantidad) throws SQLException {
+        int cantidadActual = obtenerCantidad(
+                con, idCarrito, idProducto
+        );
 
-            if (total > Integer.MAX_VALUE) {
+        long total = (long) cantidadActual + cantidad;
 
-                throw new IllegalArgumentException(
-                        "La cantidad supera el límite permitido.");}
+        if (total > Integer.MAX_VALUE) {
 
-            int nuevaCantidad = (int) total;
+            return false;
+        }
 
-            if (!productoDisponible(
-                    con, idProducto, nuevaCantidad)) {
+        int nuevaCantidad = (int) total;
 
-                return false;
+        if (!productoDisponible(
+                con, idProducto, nuevaCantidad)) {
+
+            return false;
+        }
+
+        if (cantidadActual > 0) {
+            if (!actualizarCantidad(con, idCarrito, idProducto, nuevaCantidad)) {
+                throw new SQLException("No se pudo actualizar la línea del carrito.");
             }
+            return true;
+        }
 
-            if (cantidadActual > 0) {
-                return actualizarCantidad(
-                        con, idCarrito,
-                        idProducto, nuevaCantidad
-                );
+        int nroLinea = siguienteNroLinea(con, idCarrito);
+
+        String sql = """
+                INSERT INTO DETALLE_CARRITO (
+                    ID_Carrito, Nro_Linea,
+                    ID_Producto, Cantidad
+                )
+                VALUES (?, ?, ?, ?)
+                """;
+
+        try (PreparedStatement ps =
+                     con.prepareStatement(sql)) {
+
+            ps.setInt(1, idCarrito);
+            ps.setInt(2, nroLinea);
+            ps.setInt(3, idProducto);
+            ps.setInt(4, cantidad);
+
+            if (ps.executeUpdate() != 1) {
+                throw new SQLException("No se pudo agregar la línea al carrito.");
             }
-
-            int nroLinea = siguienteNroLinea(con, idCarrito);
-
-            String sql = """
-                    INSERT INTO DETALLE_CARRITO (
-                        ID_Carrito, Nro_Linea,
-                        ID_Producto, Cantidad
-                    )
-                    VALUES (?, ?, ?, ?)
-                    """;
-
-            try (PreparedStatement ps =
-                         con.prepareStatement(sql)) {
-
-                ps.setInt(1, idCarrito);
-                ps.setInt(2, nroLinea);
-                ps.setInt(3, idProducto);
-                ps.setInt(4, cantidad);
-
-                return ps.executeUpdate() == 1;
-            }
-        });
+            return true;
+        }
     }
 
     public boolean modificarCantidad(int idCarrito, int idProducto, int cantidad) throws SQLException {
@@ -292,10 +297,10 @@ public class CarritoDAO {
 
         String sql = """
                 SELECT ID_Producto
-                FROM PRODUCTO
+                FROM PRODUCTO WITH (HOLDLOCK)
                 WHERE ID_Producto = ?
                   AND Estado_Producto = 'Activo'
-                  AND Precio_Venta IS NOT NULL
+                  AND Precio_Venta > 0
                   AND Stock >= ?
                 """;
 
