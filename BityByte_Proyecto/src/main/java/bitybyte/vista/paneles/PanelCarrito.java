@@ -62,6 +62,7 @@ public class PanelCarrito extends JPanel {
 
     private boolean ocupado;
     private boolean recargaPendiente;
+    private long visita;
 
     public PanelCarrito(Sesion sesion) {
 
@@ -238,7 +239,7 @@ public class PanelCarrito extends JPanel {
 
         btnPedido.addActionListener(e -> abrirPedido());
         btnActualizar.addActionListener(
-                e -> cargarCarrito());
+                e -> recargarDesdeVista());
 
         btnGuardar.addActionListener(
                 e -> modificarCantidad());
@@ -266,6 +267,7 @@ public class PanelCarrito extends JPanel {
     }
 
     private void abrirPedido() {
+        limpiarMensaje();
         DialogoConfirmarPedido dialogo = new DialogoConfirmarPedido(
                 SwingUtilities.getWindowAncestor(this), sesion);
         Comprobante comprobante = dialogo.abrir();
@@ -287,6 +289,16 @@ public class PanelCarrito extends JPanel {
             JOptionPane.showMessageDialog(this, new JScrollPane(resumen),
                     "Pedido confirmado", JOptionPane.INFORMATION_MESSAGE);
         }
+        cargarCarrito();
+    }
+
+    public void abrirCarrito() {
+        visita++;
+        recargarDesdeVista();
+    }
+
+    private void recargarDesdeVista() {
+        limpiarMensaje();
         cargarCarrito();
     }
 
@@ -526,6 +538,7 @@ public class PanelCarrito extends JPanel {
             return;
         }
 
+        limpiarMensaje();
         int respuesta = JOptionPane.showConfirmDialog(
                 this,
                 "¿Deseas retirar todos los productos del carrito?",
@@ -555,6 +568,8 @@ public class PanelCarrito extends JPanel {
 
         establecerOcupado(true);
 
+        long visitaActual = visita;
+        limpiarMensaje();
         lblMensaje.setForeground(Tema.TEXTO_SECUNDARIO);
         lblMensaje.setText("Procesando solicitud...");
 
@@ -575,7 +590,7 @@ public class PanelCarrito extends JPanel {
 
                             boolean resultado = get();
 
-                            mostrarMensaje(
+                            mostrarResultadoCambio(visitaActual,
                                     resultado
                                             ? mensajeExito
                                             : mensajeError,
@@ -586,13 +601,13 @@ public class PanelCarrito extends JPanel {
 
                             Thread.currentThread().interrupt();
 
-                            mostrarMensaje(
+                            mostrarResultadoCambio(visitaActual,
                                     "La operación fue interrumpida.",
                                     false);
 
                         } catch (ExecutionException e) {
 
-                            mostrarMensaje(
+                            mostrarResultadoCambio(visitaActual,
                                     "No se pudo confirmar la operación. "
                                             + "Se recargará el carrito.",
                                     false);
@@ -609,6 +624,12 @@ public class PanelCarrito extends JPanel {
                 };
 
         worker.execute();
+    }
+
+    private void mostrarResultadoCambio(long visitaActual, String mensaje, boolean exito) {
+        if (visitaActual == visita && isShowing()) {
+            mostrarMensaje(mensaje, exito);
+        }
     }
 
     private void establecerOcupado(boolean ocupado) {
@@ -652,11 +673,15 @@ public class PanelCarrito extends JPanel {
 
         lblSubtotal.setText("No disponible");
 
-        lblResumen.setText("Error de carga");
+        lblResumen.setText("Error de carga · Pulsa Actualizar");
+        if (lblMensaje.getText().isBlank()) {
+            mostrarMensaje("No se pudo cargar el carrito.", false);
+        }
+    }
 
-        mostrarMensaje(
-                "No se pudo cargar el carrito. Presiona Actualizar.",
-                false);
+    private void limpiarMensaje() {
+        lblMensaje.setText(" ");
+        lblMensaje.setToolTipText(null);
     }
 
     private void mostrarMensaje(String mensaje, boolean exito) {
@@ -665,6 +690,7 @@ public class PanelCarrito extends JPanel {
                 exito ? Tema.EXITO : Tema.ERROR);
 
         lblMensaje.setText(mensaje);
+        lblMensaje.setToolTipText(mensaje);
     }
 
     private String formatearPrecio(double valor) {

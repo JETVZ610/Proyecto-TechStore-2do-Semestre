@@ -160,7 +160,7 @@ public class VentanaClienteOnline extends JFrame {
 
         } else if ("carrito".equals(id)) {
 
-            panelCarrito.cargarCarrito();
+            panelCarrito.abrirCarrito();
 
         } else if ("perfil".equals(id)) {
 
