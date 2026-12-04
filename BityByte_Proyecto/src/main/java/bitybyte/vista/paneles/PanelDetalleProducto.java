@@ -4,6 +4,10 @@ import bitybyte.modelo.inventario.Producto;
 import bitybyte.utilidades.Tema;
 
 import javax.swing.*;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 import java.awt.*;
 import java.text.ParseException;
 import java.util.Locale;
@@ -79,102 +83,7 @@ public class PanelDetalleProducto extends JPanel {
 
         tarjeta.add(lblImagen, BorderLayout.WEST);
 
-        // Información
-        JPanel informacion = new JPanel(
-                new BorderLayout(0, 12));
-
-        informacion.setOpaque(false);
-
-        JPanel encabezado = new JPanel();
-
-        encabezado.setLayout(
-                new BoxLayout(encabezado, BoxLayout.Y_AXIS));
-
-        encabezado.setOpaque(false);
-
-        JTextArea nombre = new JTextArea(
-                producto.getNombre());
-
-        nombre.setFont(Tema.FUENTE_TITULO);
-        nombre.setForeground(Tema.PRINCIPAL);
-        nombre.setOpaque(false);
-        nombre.setEditable(false);
-        nombre.setLineWrap(true);
-        nombre.setWrapStyleWord(true);
-        nombre.setFocusable(false);
-        nombre.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JLabel clasificacion = new JLabel(
-                producto.getMarca().getNombre() + " · " +
-                        producto.getCategoria().getNombre());
-
-        clasificacion.setForeground(Tema.TEXTO_SECUNDARIO);
-
-        JLabel precio = new JLabel(
-                producto.getPrecioVenta() == null
-                        ? "Sin precio"
-                        : String.format(
-                        Locale.US,
-                        "$%.2f",
-                        producto.getPrecioVenta())
-        );
-
-        precio.setFont(Tema.FUENTE_TITULO);
-
-        JLabel stock = new JLabel(
-                producto.getStock() > 0
-                        ? producto.getStock() +
-                        " unidades disponibles"
-                        : "Producto agotado"
-        );
-
-        stock.setForeground(
-                disponible ? Tema.EXITO : Tema.ADVERTENCIA);
-
-        encabezado.add(nombre);
-        encabezado.add(Box.createVerticalStrut(5));
-        encabezado.add(clasificacion);
-        encabezado.add(Box.createVerticalStrut(12));
-        encabezado.add(precio);
-        encabezado.add(Box.createVerticalStrut(6));
-        encabezado.add(stock);
-
-        informacion.add(encabezado, BorderLayout.NORTH);
-
-        // Descripción técnica
-        JPanel panelDescripcion = new JPanel(
-                new BorderLayout(0, 8));
-
-        panelDescripcion.setOpaque(false);
-
-        JLabel tituloDescripcion =
-                new JLabel("Descripción técnica");
-
-        tituloDescripcion.setFont(Tema.FUENTE_NEGRITA);
-
-        JTextArea descripcion = new JTextArea(
-                producto.getDescripcionTecnica());
-
-        descripcion.setEditable(false);
-        descripcion.setLineWrap(true);
-        descripcion.setWrapStyleWord(true);
-        descripcion.setBackground(Tema.BLANCO);
-        descripcion.setFont(Tema.FUENTE_NORMAL);
-
-        JScrollPane scroll = new JScrollPane(descripcion);
-
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-
-        panelDescripcion.add(
-                tituloDescripcion, BorderLayout.NORTH);
-
-        panelDescripcion.add(
-                scroll, BorderLayout.CENTER);
-
-        informacion.add(
-                panelDescripcion, BorderLayout.CENTER);
-
-        tarjeta.add(informacion, BorderLayout.CENTER);
+        tarjeta.add(crearFicha(producto), BorderLayout.CENTER);
 
         // Acciones
         JPanel acciones = new JPanel(
@@ -235,6 +144,44 @@ public class PanelDetalleProducto extends JPanel {
         add(tarjeta, BorderLayout.CENTER);
     }
 
+    private JScrollPane crearFicha(Producto producto) {
+        JTextPane texto = new JTextPane();
+        texto.setEditable(false);
+        texto.setBackground(Tema.BLANCO);
+        texto.setMargin(new Insets(0, 0, 0, 8));
+        StyledDocument documento = texto.getStyledDocument();
+
+        agregarTexto(documento, producto.getNombre() + "\n", Tema.FUENTE_TITULO, Tema.PRINCIPAL);
+        agregarTexto(documento, producto.getMarca().getNombre() + " · "
+                + producto.getCategoria().getNombre() + "\n\n", Tema.FUENTE_NORMAL, Tema.TEXTO_SECUNDARIO);
+        String precio = producto.getPrecioVenta() == null ? "Sin precio"
+                : String.format(Locale.US, "$%.2f", producto.getPrecioVenta());
+        agregarTexto(documento, precio + "\n", Tema.FUENTE_TITULO, Tema.TEXTO_PRINCIPAL);
+        String stock = producto.getStock() > 0 ? producto.getStock() + " unidades disponibles" : "Producto agotado";
+        agregarTexto(documento, stock + "\n\n", Tema.FUENTE_NORMAL, disponible ? Tema.EXITO : Tema.ADVERTENCIA);
+        agregarTexto(documento, "Descripción técnica\n", Tema.FUENTE_NEGRITA, Tema.TEXTO_PRINCIPAL);
+        agregarTexto(documento, producto.getDescripcionTecnica(), Tema.FUENTE_NORMAL, Tema.TEXTO_PRINCIPAL);
+        texto.setCaretPosition(0);
+
+        JScrollPane scroll = new JScrollPane(texto);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        return scroll;
+    }
+
+    private void agregarTexto(StyledDocument documento, String texto, Font fuente, Color color) {
+        SimpleAttributeSet estilo = new SimpleAttributeSet();
+        StyleConstants.setFontFamily(estilo, fuente.getFamily());
+        StyleConstants.setFontSize(estilo, fuente.getSize());
+        StyleConstants.setBold(estilo, fuente.isBold());
+        StyleConstants.setForeground(estilo, color);
+        try {
+            documento.insertString(documento.getLength(), texto, estilo);
+        } catch (BadLocationException e) {
+            throw new IllegalStateException("No se pudo preparar la ficha del producto.", e);
+        }
+    }
+
     public void establecerProcesando(boolean procesando) {
 
         btnAgregar.setEnabled(!procesando && disponible);
@@ -250,6 +197,7 @@ public class PanelDetalleProducto extends JPanel {
 
             lblMensaje.setForeground(Tema.TEXTO_SECUNDARIO);
             lblMensaje.setText("Procesando solicitud...");
+            lblMensaje.setToolTipText(null);
         }
     }
 
@@ -259,5 +207,6 @@ public class PanelDetalleProducto extends JPanel {
                 exito ? Tema.EXITO : Tema.ERROR);
 
         lblMensaje.setText(mensaje);
+        lblMensaje.setToolTipText(mensaje);
     }
 }

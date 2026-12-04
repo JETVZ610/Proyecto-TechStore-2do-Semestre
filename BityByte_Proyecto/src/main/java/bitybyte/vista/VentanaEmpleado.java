@@ -4,6 +4,7 @@ import bitybyte.vista.paneles.PanelClasificaciones;
 import bitybyte.vista.paneles.PanelClientes;
 import bitybyte.vista.paneles.PanelEmpleados;
 import bitybyte.vista.paneles.PanelPedidos;
+import bitybyte.vista.paneles.PanelFinanzas;
 import bitybyte.vista.paneles.PanelProveedores;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
@@ -27,6 +28,7 @@ public class VentanaEmpleado extends JFrame {
     private PanelClientes panelClientes;
     private PanelEmpleados panelEmpleados;
     private PanelPedidos panelPedidos;
+    private PanelFinanzas panelFinanzas;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -128,6 +130,7 @@ public class VentanaEmpleado extends JFrame {
             agregarClientes();
             agregarPedidos();
             agregarEmpleados();
+            agregarFinanzas();
             mostrarPanel("inicio", "Inicio");
             return;
         }
@@ -181,6 +184,7 @@ public class VentanaEmpleado extends JFrame {
         agregarClientes();
         agregarPedidos();
         agregarEmpleados();
+        agregarFinanzas();
         mostrarPanel("resumen", "Resumen");
     }
 
@@ -201,6 +205,14 @@ public class VentanaEmpleado extends JFrame {
         }
     }
 
+    private void agregarFinanzas() {
+        if (sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_FINANZAS)) {
+            panelFinanzas = new PanelFinanzas(sesion);
+            contenido.add(panelFinanzas, "finanzas");
+            menuLateral.agregarOpcion("finanzas", "Finanzas", () -> mostrarPanel("finanzas", "Finanzas"));
+        }
+    }
+
     private void mostrarPanel(String id, String titulo) {
 
         OperacionEmpleado permiso = switch (id) {
@@ -210,6 +222,7 @@ public class VentanaEmpleado extends JFrame {
             case "clientes" -> OperacionEmpleado.REGISTRAR_VENTA_LOCAL;
             case "empleados" -> OperacionEmpleado.GESTIONAR_EMPLEADOS;
             case "pedidos" -> OperacionEmpleado.GESTIONAR_PEDIDOS;
+            case "finanzas" -> OperacionEmpleado.CONSULTAR_FINANZAS;
             default -> null;
         };
         if (permiso != null && !sesion.puedeRealizar(permiso)) {
@@ -246,6 +259,10 @@ public class VentanaEmpleado extends JFrame {
         } else if ("pedidos".equals(id)) {
 
             panelPedidos.cargar();
+
+        } else if ("finanzas".equals(id)) {
+
+            panelFinanzas.consultar();
         }
     }
 
