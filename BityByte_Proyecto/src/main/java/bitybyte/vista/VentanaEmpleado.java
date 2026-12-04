@@ -6,6 +6,7 @@ import bitybyte.vista.paneles.PanelEmpleados;
 import bitybyte.vista.paneles.PanelPedidos;
 import bitybyte.vista.paneles.PanelFinanzas;
 import bitybyte.vista.paneles.PanelEstadisticas;
+import bitybyte.vista.paneles.PanelTasasIVA;
 import bitybyte.vista.paneles.PanelProveedores;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
@@ -31,6 +32,7 @@ public class VentanaEmpleado extends JFrame {
     private PanelPedidos panelPedidos;
     private PanelFinanzas panelFinanzas;
     private PanelEstadisticas panelEstadisticas;
+    private PanelTasasIVA panelTasasIVA;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -219,6 +221,11 @@ public class VentanaEmpleado extends JFrame {
             menuLateral.agregarOpcion("estadisticas", "Estadísticas",
                     () -> mostrarPanel("estadisticas", "Estadísticas"));
         }
+        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_TASA_IVA)) {
+            panelTasasIVA = new PanelTasasIVA(sesion);
+            contenido.add(panelTasasIVA, "tasasIVA");
+            menuLateral.agregarOpcion("tasasIVA", "Tasas de IVA", () -> mostrarPanel("tasasIVA", "Tasas de IVA"));
+        }
     }
 
     private void mostrarPanel(String id, String titulo) {
@@ -232,6 +239,7 @@ public class VentanaEmpleado extends JFrame {
             case "pedidos" -> OperacionEmpleado.GESTIONAR_PEDIDOS;
             case "finanzas" -> OperacionEmpleado.CONSULTAR_FINANZAS;
             case "estadisticas" -> OperacionEmpleado.CONSULTAR_ESTADISTICAS_FINANCIERAS;
+            case "tasasIVA" -> OperacionEmpleado.GESTIONAR_TASA_IVA;
             default -> null;
         };
         if (permiso != null && !sesion.puedeRealizar(permiso)) {
@@ -276,6 +284,10 @@ public class VentanaEmpleado extends JFrame {
         } else if ("estadisticas".equals(id)) {
 
             panelEstadisticas.consultar();
+
+        } else if ("tasasIVA".equals(id)) {
+
+            panelTasasIVA.cargar();
         }
     }
 
@@ -300,7 +312,8 @@ public class VentanaEmpleado extends JFrame {
                 || (panelProveedores != null && panelProveedores.estaGuardando())
                 || (panelClientes != null && panelClientes.estaGuardando())
                 || (panelEmpleados != null && panelEmpleados.estaGuardando())
-                || (panelPedidos != null && panelPedidos.estaGuardando())) {
+                || (panelPedidos != null && panelPedidos.estaGuardando())
+                || (panelTasasIVA != null && panelTasasIVA.estaGuardando())) {
 
             JOptionPane.showMessageDialog(
                     this,
