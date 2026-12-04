@@ -46,8 +46,7 @@ public class VentaDAO {
         }
     }
 
-    List<VentaHistorica> listarHistorial(Connection con, int idCliente, boolean incluirPedidos) throws SQLException {
-        String sql = """
+    private static final String CONSULTA_HISTORIAL = """
                 SELECT v.ID_Venta, v.Fecha_Venta, f.ID_Factura, f.Fecha_Emision, m.Nombre, i.Porcentaje,
                        p.Monto, p.Estado_Pago, p.Fecha_Reembolso,
                        pe.Estado_Pedido, pe.ID_Ciudad_Envio, c.Nombre_Ciudad, c.Provincia,
@@ -63,9 +62,12 @@ public class VentaDAO {
                 INNER JOIN METODO_PAGO m ON m.ID_Metodo_Pago = p.ID_Metodo_Pago
                 INNER JOIN DETALLE_VENTA d ON d.ID_Venta = v.ID_Venta
                 INNER JOIN PRODUCTO pr ON pr.ID_Producto = d.ID_Producto
-                WHERE vl.ID_Persona_Cliente = ?
-                """ + (incluirPedidos ? " OR pe.ID_Persona_ClienteOnline = ?" : "")
-                + " ORDER BY v.Fecha_Venta DESC, v.ID_Venta DESC, d.Nro_Linea";
+                """;
+    private static final String ORDEN_HISTORIAL = " ORDER BY v.Fecha_Venta DESC, v.ID_Venta DESC, d.Nro_Linea";
+
+    List<VentaHistorica> listarHistorial(Connection con, int idCliente, boolean incluirPedidos) throws SQLException {
+        String sql = CONSULTA_HISTORIAL + " WHERE vl.ID_Persona_Cliente = ?"
+                + (incluirPedidos ? " OR pe.ID_Persona_ClienteOnline = ?" : "") + ORDEN_HISTORIAL;
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idCliente);
             if (incluirPedidos) {
@@ -73,6 +75,17 @@ public class VentaDAO {
             }
             try (ResultSet rs = ps.executeQuery()) {
                 return construirHistorial(rs);
+            }
+        }
+    }
+
+    VentaHistorica consultarDetallePedido(Connection con, int idVenta) throws SQLException {
+        String sql = CONSULTA_HISTORIAL + " WHERE pe.ID_Venta = ?" + ORDEN_HISTORIAL;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<VentaHistorica> detalle = construirHistorial(rs);
+                return detalle.isEmpty() ? null : detalle.get(0);
             }
         }
     }

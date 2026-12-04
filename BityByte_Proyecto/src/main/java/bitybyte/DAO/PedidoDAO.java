@@ -4,6 +4,10 @@ import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.DAO.VentaDAO.Linea;
 import bitybyte.DAO.VentaDAO.Metodo;
+import bitybyte.DAO.VentaDAO.VentaHistorica;
+import bitybyte.database.Conexion;
+import bitybyte.enums.EstadoPedido;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.inventario.Producto;
 import bitybyte.modelo.personas.Direccion;
 import bitybyte.modelo.personas.Persona;
@@ -12,7 +16,10 @@ import bitybyte.modelo.ventas.DetalleCarrito;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -24,8 +31,65 @@ public class PedidoDAO {
     private final PersonaDAO personaDAO = new PersonaDAO();
     private final ClienteOnlineDAO clienteDAO = new ClienteOnlineDAO();
     private final TasaIVADAO tasaIVADAO = new TasaIVADAO();
+    private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
     public record DatosPedido(List<Linea> lineas, List<Metodo> metodos, IVA iva, Direccion direccionPrincipal) {}
+
+    public record ResumenPedido(int id, LocalDateTime fecha, String cliente, String cedula, EstadoPedido estado) {}
+
+    public List<ResumenPedido> listarParaGestion(int idEmpleado) throws SQLException {
+        String sql = """
+                SELECT pe.ID_Venta, v.Fecha_Venta, p.Nombres, p.Apellidos, p.Cedula, pe.Estado_Pedido
+                FROM PEDIDO pe
+                INNER JOIN VENTA v ON v.ID_Venta = pe.ID_Venta
+                INNER JOIN PERSONA p ON p.ID_Persona = pe.ID_Persona_ClienteOnline
+                ORDER BY v.Fecha_Venta DESC, pe.ID_Venta DESC
+                """;
+        List<ResumenPedido> pedidos = new ArrayList<>();
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idEmpleado, OperacionEmpleado.GESTIONAR_PEDIDOS);
+            try (PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    pedidos.add(new ResumenPedido(rs.getInt("ID_Venta"),
+                            rs.getTimestamp("Fecha_Venta").toLocalDateTime(),
+                            rs.getNString("Nombres") + " " + rs.getNString("Apellidos"),
+                            rs.getString("Cedula"), EstadoPedido.desdeEtiqueta(rs.getNString("Estado_Pedido"))));
+                }
+            }
+        }
+        return pedidos;
+    }
+
+    public VentaHistorica consultarParaGestion(int idVenta, int idEmpleado) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idEmpleado, OperacionEmpleado.GESTIONAR_PEDIDOS);
+            VentaHistorica detalle = ventaDAO.consultarDetallePedido(con, idVenta);
+            if (detalle == null) {
+                throw new IllegalStateException("No se encontró el detalle del pedido.");
+            }
+            return detalle;
+        }
+    }
+
+    public void avanzarEstado(int idVenta, EstadoPedido esperado, int idEmpleado) throws SQLException {
+        EstadoPedido siguiente = esperado == null ? null : esperado.siguienteEntrega();
+        if (idVenta <= 0 || siguiente == null) {
+            throw new IllegalArgumentException("El pedido no tiene un siguiente estado de entrega.");
+        }
+
+        empleadoDAO.ejecutarTransaccionAutorizada(idEmpleado, OperacionEmpleado.GESTIONAR_PEDIDOS, con -> {
+            String sql = "UPDATE PEDIDO SET Estado_Pedido = ? WHERE ID_Venta = ? AND Estado_Pedido = ?";
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setNString(1, siguiente.getEtiqueta());
+                ps.setInt(2, idVenta);
+                ps.setNString(3, esperado.getEtiqueta());
+                if (ps.executeUpdate() != 1) {
+                    throw new IllegalStateException("El estado del pedido cambió. Actualiza el listado y vuelve a revisarlo.");
+                }
+            }
+            return null;
+        });
+    }
 
     public DatosPedido preparar(int idPersona, int idCarrito) throws SQLException {
         return clienteDAO.ejecutarTransaccion(con -> {

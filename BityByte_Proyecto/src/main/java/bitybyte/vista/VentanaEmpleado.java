@@ -3,6 +3,7 @@ import bitybyte.enums.OperacionEmpleado;
 import bitybyte.vista.paneles.PanelClasificaciones;
 import bitybyte.vista.paneles.PanelClientes;
 import bitybyte.vista.paneles.PanelEmpleados;
+import bitybyte.vista.paneles.PanelPedidos;
 import bitybyte.vista.paneles.PanelProveedores;
 import bitybyte.vista.paneles.PanelResumenInventario;
 import bitybyte.vista.paneles.PanelInventario;
@@ -25,6 +26,7 @@ public class VentanaEmpleado extends JFrame {
     private PanelProveedores panelProveedores;
     private PanelClientes panelClientes;
     private PanelEmpleados panelEmpleados;
+    private PanelPedidos panelPedidos;
     private final Sesion sesion;
     private final Runnable alCerrarSesion;
 
@@ -124,6 +126,7 @@ public class VentanaEmpleado extends JFrame {
             menuLateral.agregarOpcion("inicio", "Inicio",
                     () -> mostrarPanel("inicio", "Inicio"));
             agregarClientes();
+            agregarPedidos();
             agregarEmpleados();
             mostrarPanel("inicio", "Inicio");
             return;
@@ -176,6 +179,7 @@ public class VentanaEmpleado extends JFrame {
         }
 
         agregarClientes();
+        agregarPedidos();
         agregarEmpleados();
         mostrarPanel("resumen", "Resumen");
     }
@@ -189,6 +193,14 @@ public class VentanaEmpleado extends JFrame {
         }
     }
 
+    private void agregarPedidos() {
+        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PEDIDOS)) {
+            panelPedidos = new PanelPedidos(sesion);
+            contenido.add(panelPedidos, "pedidos");
+            menuLateral.agregarOpcion("pedidos", "Pedidos", () -> mostrarPanel("pedidos", "Pedidos"));
+        }
+    }
+
     private void mostrarPanel(String id, String titulo) {
 
         OperacionEmpleado permiso = switch (id) {
@@ -197,6 +209,7 @@ public class VentanaEmpleado extends JFrame {
             case "proveedores" -> OperacionEmpleado.GESTIONAR_PROVEEDORES;
             case "clientes" -> OperacionEmpleado.REGISTRAR_VENTA_LOCAL;
             case "empleados" -> OperacionEmpleado.GESTIONAR_EMPLEADOS;
+            case "pedidos" -> OperacionEmpleado.GESTIONAR_PEDIDOS;
             default -> null;
         };
         if (permiso != null && !sesion.puedeRealizar(permiso)) {
@@ -229,6 +242,10 @@ public class VentanaEmpleado extends JFrame {
         } else if ("empleados".equals(id)) {
 
             panelEmpleados.cargar();
+
+        } else if ("pedidos".equals(id)) {
+
+            panelPedidos.cargar();
         }
     }
 
@@ -252,7 +269,8 @@ public class VentanaEmpleado extends JFrame {
                 || (panelMarcas != null && panelMarcas.estaGuardando())
                 || (panelProveedores != null && panelProveedores.estaGuardando())
                 || (panelClientes != null && panelClientes.estaGuardando())
-                || (panelEmpleados != null && panelEmpleados.estaGuardando())) {
+                || (panelEmpleados != null && panelEmpleados.estaGuardando())
+                || (panelPedidos != null && panelPedidos.estaGuardando())) {
 
             JOptionPane.showMessageDialog(
                     this,
