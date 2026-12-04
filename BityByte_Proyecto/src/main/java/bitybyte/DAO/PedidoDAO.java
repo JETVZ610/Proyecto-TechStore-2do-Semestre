@@ -103,6 +103,83 @@ public class PedidoDAO {
         });
     }
 
+    public void cancelar(int idPersona, int idVenta) throws SQLException {
+        if (idVenta <= 0) {
+            throw new IllegalArgumentException("Selecciona un pedido válido.");
+        }
+
+        clienteDAO.ejecutarTransaccion(con -> {
+            clienteDAO.verificarCuentaActiva(con, idPersona);
+            String sql = """
+                    UPDATE PEDIDO SET Estado_Pedido = ?
+                    WHERE ID_Venta = ? AND ID_Persona_ClienteOnline = ? AND Estado_Pedido = ?
+                    """;
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                ps.setNString(1, EstadoPedido.CANCELADO.getEtiqueta());
+                ps.setInt(2, idVenta);
+                ps.setInt(3, idPersona);
+                ps.setNString(4, EstadoPedido.EMPAQUETANDOSE.getEtiqueta());
+                if (ps.executeUpdate() != 1) {
+                    throw new IllegalStateException("El pedido seleccionado ya no está disponible para cancelar.");
+                }
+            }
+
+            restituirStock(con, idVenta);
+            registrarReembolso(con, idVenta);
+            return null;
+        });
+    }
+
+    private record UnidadesVendidas(int idProducto, int cantidad) {}
+
+    private void restituirStock(Connection con, int idVenta) throws SQLException {
+        String consultar = """
+                SELECT ID_Producto, Cantidad FROM DETALLE_VENTA WITH (HOLDLOCK)
+                WHERE ID_Venta = ? ORDER BY ID_Producto
+                """;
+        List<UnidadesVendidas> lineas = new ArrayList<>();
+        try (PreparedStatement ps = con.prepareStatement(consultar)) {
+            ps.setInt(1, idVenta);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    lineas.add(new UnidadesVendidas(rs.getInt("ID_Producto"), rs.getInt("Cantidad")));
+                }
+            }
+        }
+        if (lineas.isEmpty()) {
+            throw new IllegalStateException("El pedido no tiene líneas para restituir al inventario.");
+        }
+
+        String actualizar = """
+                UPDATE PRODUCTO SET Stock = Stock + ?
+                WHERE ID_Producto = ? AND Stock <= ?
+                """;
+        try (PreparedStatement ps = con.prepareStatement(actualizar)) {
+            for (UnidadesVendidas linea : lineas) {
+                ps.setInt(1, linea.cantidad());
+                ps.setInt(2, linea.idProducto());
+                ps.setInt(3, Integer.MAX_VALUE - linea.cantidad());
+                if (ps.executeUpdate() != 1) {
+                    throw new IllegalStateException("No se pudo restituir el stock del producto #"
+                            + linea.idProducto() + ".");
+                }
+            }
+        }
+    }
+
+    private void registrarReembolso(Connection con, int idVenta) throws SQLException {
+        String sql = """
+                UPDATE PAGO SET Estado_Pago = N'Reembolsado', Fecha_Reembolso = SYSDATETIME()
+                WHERE ID_Venta = ? AND Estado_Pago = N'Pagado' AND Fecha_Reembolso IS NULL
+                """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, idVenta);
+            if (ps.executeUpdate() != 1) {
+                throw new IllegalStateException("No se encontró un pago pendiente de reembolso para el pedido.");
+            }
+        }
+    }
+
     public Comprobante confirmar(int idPersona, int idCarrito, List<Linea> revisadas, int idMetodo,
                                   IVA iva, Direccion direccion) throws SQLException {
         validarDireccion(direccion);

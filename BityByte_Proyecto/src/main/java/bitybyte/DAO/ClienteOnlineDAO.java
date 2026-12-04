@@ -263,7 +263,7 @@ public class ClienteOnlineDAO {
         });
     }
 
-    private void verificarCuentaActiva(Connection con, int idPersona) throws SQLException {
+    void verificarCuentaActiva(Connection con, int idPersona) throws SQLException {
         validarId(idPersona);
         String sql = """
                 SELECT 1 FROM CLIENTE_ONLINE WITH (UPDLOCK, HOLDLOCK)
