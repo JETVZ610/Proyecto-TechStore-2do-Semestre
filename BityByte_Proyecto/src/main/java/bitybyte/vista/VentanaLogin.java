@@ -7,34 +7,51 @@ import bitybyte.modelo.personas.Empleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.sesion.Sesion.TipoAcceso;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.componentes.PanelMarcaAcceso;
 import bitybyte.vista.paneles.DialogoRegistroClienteOnline;
 import bitybyte.vista.componentes.DialogoContrasena;
+import com.formdev.flatlaf.ui.FlatPasswordFieldUI;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
+import java.awt.font.TextAttribute;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
 public class VentanaLogin extends JFrame {
 
-    private final JComboBox<String> cmbTipoAcceso =
-            new JComboBox<>(new String[]{
-                    "Cliente online", "Empleado"
-            });
+    private static final Color FONDO_CAMPO = Color.decode("#FCFCFC");
+    private static final Color FONDO_OJO_HOVER = Color.decode("#E7E9EE");
+    private static final Color FONDO_OJO_PRESIONADO = Color.decode("#D7DBE2");
+
+    private final JToggleButton btnCliente = new JToggleButton("Cliente");
+    private final JToggleButton btnEmpleado = new JToggleButton("Empleado");
+    private final JButton btnTema = new JButton();
+    private final JLabel titulo = new JLabel();
+    private final JLabel subtitulo = new JLabel("Acceso");
+    private final JLabel lblCorreo = new JLabel("Correo electrónico");
+    private final JLabel lblContrasena = new JLabel("Contraseña");
 
     private final JTextField txtCorreo = new JTextField();
 
     private final JPasswordField txtContrasena =
             new JPasswordField();
 
-    private final JButton btnIngresar =
-            new JButton("Ingresar");
+    private final JButton btnIngresar = new BotonIngresar();
 
     private final Consumer<Sesion> alAutenticar;
-    private final JButton btnCrearCuenta = new JButton("Crear cuenta de cliente online");
-    private final JButton btnRecuperar = new JButton("Recuperar contraseña");
+    private final JButton btnCrearCuenta = new JButton("Crear cuenta");
+    private final JButton btnRecuperar = new JButton("Olvidé mi contraseña");
+
+    private boolean oscuro = Tema.leerModoOscuro();
+    private Tema.PaletaAcceso paleta;
+    private JPanel panelAcceso;
 
     public VentanaLogin(Consumer<Sesion> alAutenticar) {
 
@@ -42,180 +59,274 @@ public class VentanaLogin extends JFrame {
 
         setTitle("Bit&Byte | Inicio de sesión");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(900, 550);
-        setMinimumSize(new Dimension(780, 500));
-        setLocationRelativeTo(null);
-
         inicializarComponentes();
+        Rectangle disponible = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setMinimumSize(new Dimension(Math.min(760, disponible.width), Math.min(480, disponible.height)));
+        setSize(Math.min(1000, disponible.width), Math.min(700, disponible.height));
+        setLocationRelativeTo(null);
 
         btnIngresar.addActionListener(e -> iniciarSesion());
         btnCrearCuenta.addActionListener(e -> abrirRegistroCliente());
         btnRecuperar.addActionListener(e -> abrirRecuperacion());
-        cmbTipoAcceso.addActionListener(e -> btnCrearCuenta.setVisible(cmbTipoAcceso.getSelectedIndex() == 0));
+        btnCliente.addItemListener(e -> actualizarTipoAcceso());
+        btnEmpleado.addItemListener(e -> actualizarTipoAcceso());
 
         getRootPane().setDefaultButton(btnIngresar);
     }
 
     private void inicializarComponentes() {
-
-        JPanel contenedor = new JPanel(new BorderLayout());
-
-        contenedor.add(crearPanelIdentidad(), BorderLayout.WEST);
-        contenedor.add(crearPanelAcceso(), BorderLayout.CENTER);
-
+        JPanel contenedor = new JPanel(new GridBagLayout());
+        JPanel marca = new PanelMarcaAcceso();
+        JPanel acceso = crearPanelAcceso();
+        marca.setPreferredSize(new Dimension(0, 0));
+        acceso.setPreferredSize(new Dimension(0, 0));
+        GridBagConstraints columnas = new GridBagConstraints();
+        columnas.gridy = 0;
+        columnas.weighty = 1;
+        columnas.fill = GridBagConstraints.BOTH;
+        columnas.gridx = 0;
+        columnas.weightx = .442;
+        contenedor.add(marca, columnas);
+        columnas.gridx = 1;
+        columnas.weightx = .558;
+        contenedor.add(acceso, columnas);
+        setIconImage(PanelMarcaAcceso.iconoVentana());
         setContentPane(contenedor);
     }
 
-    private JPanel crearPanelIdentidad() {
-
-        JPanel panel = new JPanel();
-
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setBackground(Tema.MARINO_OSCURO);
-        panel.setPreferredSize(new Dimension(310, 0));
-
-        panel.setBorder(BorderFactory.createEmptyBorder(
-                35, 30, 30, 30));
-
-        JPanel linea = new JPanel();
-
-        linea.setBackground(Tema.CELESTE);
-        linea.setPreferredSize(new Dimension(36, 3));
-        linea.setMaximumSize(new Dimension(36, 3));
-        linea.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JLabel logo = new JLabel(
-                "<html>Bit<span style='color:#C81F7A'>" +
-                        "&amp;</span>Byte</html>"
-        );
-
-        logo.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 42));
-        logo.setForeground(Tema.BLANCO);
-        logo.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JLabel eslogan = new JLabel("Tecnología a tu alcance.");
-
-        eslogan.setFont(Tema.FUENTE_NORMAL);
-        eslogan.setForeground(Tema.TEXTO_SOBRE_OSCURO);
-        eslogan.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JLabel descripcion = new JLabel(
-                "TIENDA DE PRODUCTOS TECNOLÓGICOS");
-
-        descripcion.setFont(Tema.FUENTE_PEQUENA);
-        descripcion.setForeground(Tema.TEXTO_SOBRE_OSCURO);
-        descripcion.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        panel.add(Box.createVerticalGlue());
-        panel.add(linea);
-        panel.add(Box.createVerticalStrut(16));
-        panel.add(logo);
-        panel.add(Box.createVerticalStrut(10));
-        panel.add(eslogan);
-        panel.add(Box.createVerticalGlue());
-        panel.add(descripcion);
-
-        return panel;
-    }
-
     private JPanel crearPanelAcceso() {
+        JPanel panel = new JPanel(new MigLayout("insets 8px 20px, gap 0, fill, wrap 1",
+                "[grow]", "[28px!][grow,center][10px!]"));
+        configurarEnlace(btnTema, 13);
+        btnTema.addActionListener(e -> {
+            oscuro = !oscuro;
+            aplicarPaleta();
+            Tema.guardarModoOscuro(oscuro);
+        });
+        panel.add(btnTema, "al right");
 
-        JPanel panel = new JPanel(new GridBagLayout());
-
-        panel.setBackground(Tema.FONDO);
-
-        panel.setBorder(BorderFactory.createEmptyBorder(
-                25, 35, 25, 35));
-
-        JPanel formulario = new JPanel();
-
-        formulario.setLayout(
-                new BoxLayout(formulario, BoxLayout.Y_AXIS));
-
+        JPanel formulario = new JPanel(new MigLayout("insets 0, wrap 1, gap 0", "[334px!]"));
         formulario.setOpaque(false);
-        formulario.setPreferredSize(new Dimension(350, 420));
 
-        JLabel titulo = new JLabel("Iniciar sesión");
+        Font technoma = new Font("Technoma", Font.PLAIN, 73);
+        if (technoma.getFamily().equalsIgnoreCase("Technoma")) {
+            titulo.setFont(technoma);
+            titulo.setText("Bienvenido!");
+        }
+        titulo.setHorizontalAlignment(SwingConstants.CENTER);
+        subtitulo.setHorizontalAlignment(SwingConstants.CENTER);
+        subtitulo.setFont(Tema.fuenteInter(24));
+        formulario.add(titulo, "growx, h 74px!, gapbottom 14px");
+        formulario.add(subtitulo, "growx, gapbottom 14px");
 
-        titulo.setFont(Tema.FUENTE_TITULO);
-        titulo.setForeground(Tema.PRINCIPAL);
-        titulo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        ButtonGroup tiposAcceso = new ButtonGroup();
+        tiposAcceso.add(btnCliente);
+        tiposAcceso.add(btnEmpleado);
+        btnCliente.setSelected(true);
+        JPanel opciones = new JPanel(new MigLayout("insets 0, fillx, gap 12",
+                "[grow,fill][grow,fill]"));
+        opciones.setOpaque(false);
+        configurarEnlace(btnCliente, 22);
+        configurarEnlace(btnEmpleado, 22);
+        opciones.add(btnCliente, "h 34px!");
+        opciones.add(btnEmpleado, "h 34px!");
+        formulario.add(opciones, "growx, gapbottom 56px");
 
-        JLabel subtitulo = new JLabel(
-                "Ingresa tus credenciales para continuar.");
+        txtCorreo.putClientProperty("JTextField.placeholderText", "Ingresa aquí tu correo");
+        txtContrasena.putClientProperty("JTextField.placeholderText", "Ingresa aquí tu contraseña");
+        configurarCampo(txtCorreo, false);
+        configurarCampo(txtContrasena, true);
+        agregarCampo(formulario, lblCorreo, txtCorreo, 18);
+        agregarCampo(formulario, lblContrasena, txtContrasena, 0);
 
-        subtitulo.setFont(Tema.FUENTE_NORMAL);
-        subtitulo.setForeground(Tema.TEXTO_SECUNDARIO);
-        subtitulo.setAlignmentX(Component.LEFT_ALIGNMENT);
+        configurarEnlace(btnRecuperar, 13);
+        configurarEnlace(btnCrearCuenta, 13);
+        formulario.add(btnRecuperar, "al right, gapbottom 57px");
+        btnIngresar.setFont(Tema.fuenteInter(23).deriveFont(Font.BOLD));
+        btnIngresar.setContentAreaFilled(false);
+        btnIngresar.setRolloverEnabled(true);
+        btnIngresar.setForeground(Color.WHITE);
+        btnIngresar.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btnIngresar.putClientProperty("FlatLaf.style",
+                "arc: 2; borderWidth: 0; focusWidth: 2; focusColor: #0891B2;"
+                        + " hoverForeground: #FFFFFF;"
+                        + " pressedForeground: #FFFFFF; focusedForeground: #FFFFFF;");
+        formulario.add(btnIngresar, "w 264px!, h 51px!, al center");
+        JPanel registro = new JPanel(new MigLayout("insets 0, gap 0", "[grow,center]", "[26px!]"));
+        registro.setOpaque(false);
+        registro.add(btnCrearCuenta, "al center");
+        formulario.add(registro, "growx, gaptop 4px");
 
-        txtCorreo.putClientProperty(
-                "JTextField.placeholderText", "Ingresa tu correo electrónico");
+        panelAcceso = panel;
+        aplicarPaleta();
+        panel.add(formulario, "al center");
 
-        txtContrasena.putClientProperty(
-                "JTextField.placeholderText", "Ingresa tu contraseña");
-
-        Tema.aplicarBotonPrincipal(btnIngresar);
-
-        configurarTamano(btnIngresar, 42);
-
-        formulario.add(titulo);
-        formulario.add(Box.createVerticalStrut(6));
-        formulario.add(subtitulo);
-        formulario.add(Box.createVerticalStrut(18));
-
-        agregarCampo(formulario, "Tipo de acceso", cmbTipoAcceso);
-        agregarCampo(formulario, "Correo electrónico", txtCorreo);
-        agregarCampo(formulario, "Contraseña", txtContrasena);
-
-        formulario.add(Box.createVerticalStrut(8));
-        formulario.add(btnIngresar);
-        formulario.add(Box.createVerticalStrut(8));
-        configurarTamano(btnCrearCuenta, 32);
-        formulario.add(btnCrearCuenta);
-        configurarTamano(btnRecuperar, 32);
-        formulario.add(btnRecuperar);
-        formulario.add(Box.createVerticalGlue());
-
-        JLabel pie = new JLabel("Bit&Byte · 2026");
-
-        pie.setFont(Tema.FUENTE_PEQUENA);
-        pie.setForeground(Tema.TEXTO_SECUNDARIO);
-        pie.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        formulario.add(pie);
-
-        panel.add(formulario);
-
-        return panel;
+        JScrollPane desplazamiento = new JScrollPane(panel);
+        desplazamiento.setBorder(BorderFactory.createEmptyBorder());
+        desplazamiento.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        JPanel contenedor = new JPanel(new BorderLayout());
+        contenedor.add(desplazamiento);
+        return contenedor;
     }
 
-    private void agregarCampo(JPanel panel, String texto,
-                              JComponent componente) {
-
-        JLabel etiqueta = new JLabel(texto);
-
-        etiqueta.setFont(Tema.FUENTE_NEGRITA);
-        etiqueta.setForeground(Tema.TEXTO_PRINCIPAL);
-        etiqueta.setAlignmentX(Component.LEFT_ALIGNMENT);
-        etiqueta.setLabelFor(componente);
-
-        configurarTamano(componente, 38);
-
-        panel.add(etiqueta);
-        panel.add(Box.createVerticalStrut(6));
-        panel.add(componente);
-        panel.add(Box.createVerticalStrut(10));
+    private void agregarCampo(JPanel formulario, JLabel etiqueta,
+                              JTextField campo, int espacio) {
+        etiqueta.setFont(Tema.fuenteInter(20));
+        etiqueta.setLabelFor(campo);
+        formulario.add(etiqueta, "gapbottom 3px");
+        formulario.add(campo, "growx, h 43px!, gapbottom " + espacio + "px");
     }
 
-    private void configurarTamano(JComponent componente,
-                                  int altura) {
+    private void configurarCampo(JTextField campo, boolean contrasena) {
+        campo.setFont(Tema.fuenteInter(14));
+        campo.setBackground(FONDO_CAMPO);
+        campo.setForeground(Color.decode("#172033"));
+        campo.setCaretColor(Color.decode("#172033"));
+        if (contrasena) {
+            campo.setUI(new FlatPasswordFieldUI() {
+                @Override
+                protected JToggleButton createRevealButton() {
+                    JToggleButton boton = super.createRevealButton();
+                    if (boton.getIcon() != null) {
+                        boton.setIcon(new IconoOjo(boton.getIcon()));
+                    }
+                    boton.setRolloverEnabled(true);
+                    boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                    return boton;
+                }
+            });
+        }
+        campo.putClientProperty("FlatLaf.style",
+                "arc: 4; borderWidth: 2; borderColor: #C4C4C6;"
+                        + " focusWidth: 1; focusedBorderColor: #0891B2; focusColor: #0891B2;"
+                        + " placeholderForeground: #656B78;"
+                        + (contrasena ? " showRevealButton: true;" : ""));
+    }
 
-        componente.setPreferredSize(new Dimension(350, altura));
+    private void configurarEnlace(AbstractButton boton, float tamano) {
+        Font fuente = Tema.fuenteInter(tamano);
+        Font subrayada = fuente.deriveFont(Map.of(TextAttribute.UNDERLINE, TextAttribute.UNDERLINE_ON));
+        boton.setFont(fuente);
+        boton.setContentAreaFilled(false);
+        boton.setBorderPainted(false);
+        boton.setFocusPainted(false);
+        boton.setRequestFocusEnabled(false);
+        boton.setRolloverEnabled(true);
+        boton.setMargin(new Insets(2, 4, 2, 4));
+        boton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        boton.addChangeListener(e -> actualizarColorEnlace(boton));
+        boton.addItemListener(e -> actualizarSubrayado(boton, fuente, subrayada));
+        boton.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent evento) {
+                actualizarSubrayado(boton, fuente, subrayada);
+            }
 
-        componente.setMaximumSize(
-                new Dimension(Integer.MAX_VALUE, altura));
+            @Override
+            public void focusLost(FocusEvent evento) {
+                actualizarSubrayado(boton, fuente, subrayada);
+            }
+        });
+        actualizarSubrayado(boton, fuente, subrayada);
+    }
 
-        componente.setAlignmentX(Component.LEFT_ALIGNMENT);
+    private void actualizarSubrayado(AbstractButton boton, Font fuente, Font subrayada) {
+        boton.setFont(boton.isSelected() || boton.isFocusOwner() ? subrayada : fuente);
+    }
+
+    private void actualizarColorEnlace(AbstractButton boton) {
+        if (paleta == null) {
+            return;
+        }
+        Color texto = boton.isSelected() ? paleta.texto() : paleta.textoSecundario();
+        if (boton.isEnabled() && boton.getModel().isRollover()) {
+            texto = paleta.textoHover();
+        }
+        boton.setForeground(texto);
+    }
+
+    private void actualizarTipoAcceso() {
+        btnCrearCuenta.setVisible(btnCliente.isSelected());
+        actualizarColorEnlace(btnCliente);
+        actualizarColorEnlace(btnEmpleado);
+    }
+
+    private void aplicarPaleta() {
+        paleta = Tema.paletaAcceso(oscuro);
+        panelAcceso.setBackground(paleta.fondo());
+        titulo.setForeground(oscuro ? Color.WHITE : Color.BLACK);
+        subtitulo.setForeground(paleta.texto());
+        lblCorreo.setForeground(paleta.texto());
+        lblContrasena.setForeground(paleta.texto());
+        actualizarColorEnlace(btnRecuperar);
+        actualizarColorEnlace(btnCrearCuenta);
+        actualizarColorEnlace(btnTema);
+        btnTema.setText(oscuro ? "Modo claro" : "Modo oscuro");
+        actualizarTipoAcceso();
+        panelAcceso.repaint();
+    }
+
+    private class BotonIngresar extends JButton {
+
+        private BotonIngresar() {
+            super("Ingresar");
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            if (getWidth() > 0) {
+                Graphics2D dibujo = (Graphics2D) g.create();
+                try {
+                    Color inicio = paleta.inicioAccion();
+                    Color fin = paleta.finAccion();
+                    if (!isEnabled()) {
+                        inicio = Color.decode("#545863");
+                        fin = Color.decode("#363B45");
+                    } else if (getModel().isPressed()) {
+                        inicio = inicio.darker();
+                        fin = fin.darker();
+                    } else if (getModel().isRollover()) {
+                        inicio = paleta.inicioAccionHover();
+                        fin = paleta.finAccionHover();
+                    }
+                    dibujo.setPaint(new GradientPaint(0, 0, inicio, getWidth(), 0, fin));
+                    dibujo.fillRect(0, 0, getWidth(), getHeight());
+                } finally {
+                    dibujo.dispose();
+                }
+            }
+            super.paintComponent(g);
+        }
+    }
+
+    private record IconoOjo(Icon original) implements Icon {
+
+        @Override
+        public int getIconWidth() {
+            return original.getIconWidth() + 8;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return original.getIconHeight() + 8;
+        }
+
+        @Override
+        public void paintIcon(Component componente, Graphics g, int x, int y) {
+            if (componente instanceof AbstractButton boton && boton.isEnabled()
+                    && boton.getModel().isRollover()) {
+                Graphics2D dibujo = (Graphics2D) g.create();
+                try {
+                    dibujo.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                            RenderingHints.VALUE_ANTIALIAS_ON);
+                    dibujo.setColor(boton.getModel().isPressed() ? FONDO_OJO_PRESIONADO : FONDO_OJO_HOVER);
+                    dibujo.fillRoundRect(x, y, getIconWidth(), getIconHeight(), 6, 6);
+                } finally {
+                    dibujo.dispose();
+                }
+            }
+            original.paintIcon(componente, g, x + 4, y + 4);
+        }
     }
 
     private void abrirRegistroCliente() {
@@ -230,7 +341,7 @@ public class VentanaLogin extends JFrame {
     }
 
     private void abrirRecuperacion() {
-        TipoAcceso tipo = cmbTipoAcceso.getSelectedIndex() == 0 ? TipoAcceso.CLIENTE_ONLINE : TipoAcceso.EMPLEADO;
+        TipoAcceso tipo = btnCliente.isSelected() ? TipoAcceso.CLIENTE_ONLINE : TipoAcceso.EMPLEADO;
         String correo = DialogoContrasena.recuperar(this, tipo, txtCorreo.getText().trim());
         if (correo != null) {
             txtCorreo.setText(correo);
@@ -268,7 +379,7 @@ public class VentanaLogin extends JFrame {
             return;
         }
 
-        boolean accesoCliente = cmbTipoAcceso.getSelectedIndex() == 0;
+        boolean accesoCliente = btnCliente.isSelected();
 
         establecerProcesando(true);
 
@@ -367,7 +478,8 @@ public class VentanaLogin extends JFrame {
 
     private void establecerProcesando(boolean procesando) {
 
-        cmbTipoAcceso.setEnabled(!procesando);
+        btnCliente.setEnabled(!procesando);
+        btnEmpleado.setEnabled(!procesando);
         txtCorreo.setEnabled(!procesando);
         txtContrasena.setEnabled(!procesando);
         btnIngresar.setEnabled(!procesando);

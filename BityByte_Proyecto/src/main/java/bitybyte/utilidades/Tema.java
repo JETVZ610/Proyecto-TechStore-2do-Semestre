@@ -1,11 +1,30 @@
 package bitybyte.utilidades;
 
 import com.formdev.flatlaf.FlatLightLaf;
+import com.formdev.flatlaf.fonts.inter.FlatInterFont;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.prefs.Preferences;
 
 public final class Tema {
+
+    private static final String PREFERENCIA_TEMA = "temaOscuro";
+
+    public record PaletaAcceso(Color fondo, Color texto, Color textoSecundario,
+                               Color textoHover,
+                               Color inicioAccion, Color finAccion,
+                               Color inicioAccionHover, Color finAccionHover) {}
+
+    private static final PaletaAcceso ACCESO_CLARO = new PaletaAcceso(
+            Color.decode("#FDFDFD"), Color.decode("#10182C"), Color.decode("#595E68"),
+            Color.decode("#087C99"),
+            Color.decode("#051127"), Color.BLACK, Color.decode("#087C99"), Color.decode("#174268"));
+    private static final PaletaAcceso ACCESO_OSCURO = new PaletaAcceso(
+            Color.decode("#0F1624"), Color.decode("#F9FAFC"), Color.decode("#B6BBC5"),
+            Color.decode("#6FE2F7"),
+            Color.decode("#D82E7E"), Color.decode("#701F47"),
+            Color.decode("#EB4498"), Color.decode("#9C2867"));
 
     // Colores principales
     public static final Color PRINCIPAL = Color.decode("#1A1F4F");
@@ -56,6 +75,7 @@ public final class Tema {
     public static void configurar() {
 
         FlatLightLaf.setup();
+        FlatInterFont.installBasic();
 
         // Configuración general
         UIManager.put("defaultFont", FUENTE_NORMAL);
@@ -118,6 +138,22 @@ public final class Tema {
         // Barras de desplazamiento
         UIManager.put("ScrollBar.width", 10);
         UIManager.put("ScrollBar.thumbArc", 999);
+    }
+
+    public static PaletaAcceso paletaAcceso(boolean oscuro) {
+        return oscuro ? ACCESO_OSCURO : ACCESO_CLARO;
+    }
+
+    public static boolean leerModoOscuro() {
+        return Preferences.userNodeForPackage(Tema.class).getBoolean(PREFERENCIA_TEMA, false);
+    }
+
+    public static void guardarModoOscuro(boolean oscuro) {
+        Preferences.userNodeForPackage(Tema.class).putBoolean(PREFERENCIA_TEMA, oscuro);
+    }
+
+    public static Font fuenteInter(float tamano) {
+        return new Font(FlatInterFont.FAMILY, Font.PLAIN, 14).deriveFont(tamano);
     }
 
     public static void aplicarBotonPrincipal(JButton boton) {
