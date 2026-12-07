@@ -194,8 +194,7 @@ public class PanelPedidos extends JPanel {
             JPanel contenido = new JPanel(new BorderLayout(0, 8));
             contenido.add(new JScrollPane(ficha), BorderLayout.CENTER);
             JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-            acciones.add(ExportarFactura.crearBoton(() -> new Datos(detalle.comprobante(), detalle.cliente(),
-                    detalle.cedula(), "Pedido online", detalle.entrega(), detalle.estadoPago())));
+            acciones.add(ExportarFactura.crearBoton(() -> Datos.desdeVenta(detalle)));
             contenido.add(acciones, BorderLayout.SOUTH);
             JOptionPane.showMessageDialog(this, contenido,
                     "Detalle del pedido #" + pedido.id(), JOptionPane.INFORMATION_MESSAGE);

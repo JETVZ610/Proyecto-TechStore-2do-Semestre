@@ -4,6 +4,7 @@ import com.formdev.flatlaf.FlatLightLaf;
 import com.formdev.flatlaf.fonts.inter.FlatInterFont;
 
 import javax.swing.*;
+import javax.swing.plaf.FontUIResource;
 import java.awt.*;
 import java.util.prefs.Preferences;
 
@@ -54,20 +55,26 @@ public final class Tema {
     public static final Color HOVER_CELESTE = Color.decode("#33C0DD");
 
     // Tipografías
+    public static final int TAMANO_TITULO_TIENDA = 48;
+
+    static {
+        FlatInterFont.installBasic();
+    }
+
     public static final Font FUENTE_NORMAL =
-            new Font(Font.SANS_SERIF, Font.PLAIN, 14);
+            fuenteInter(14);
 
     public static final Font FUENTE_NEGRITA =
-            new Font(Font.SANS_SERIF, Font.BOLD, 14);
+            fuenteInter(14).deriveFont(Font.BOLD);
 
     public static final Font FUENTE_TITULO =
-            new Font(Font.SANS_SERIF, Font.BOLD, 26);
+            fuenteInter(26).deriveFont(Font.BOLD);
 
     public static final Font FUENTE_SUBTITULO =
-            new Font(Font.SANS_SERIF, Font.BOLD, 18);
+            fuenteInter(18).deriveFont(Font.BOLD);
 
     public static final Font FUENTE_PEQUENA =
-            new Font(Font.SANS_SERIF, Font.PLAIN, 12);
+            fuenteInter(12);
 
     private Tema() {
     }
@@ -75,10 +82,12 @@ public final class Tema {
     public static void configurar() {
 
         FlatLightLaf.setup();
-        FlatInterFont.installBasic();
 
         // Configuración general
-        UIManager.put("defaultFont", FUENTE_NORMAL);
+        configurarTipografiaSwing();
+        UIManager.put("OptionPane.yesButtonText", "Sí");
+        UIManager.put("OptionPane.noButtonText", "No");
+        UIManager.put("OptionPane.cancelButtonText", "Cancelar");
         UIManager.put("Panel.background", FONDO);
         UIManager.put("Label.foreground", TEXTO_PRINCIPAL);
 
@@ -140,6 +149,21 @@ public final class Tema {
         UIManager.put("ScrollBar.thumbArc", 999);
     }
 
+    private static void configurarTipografiaSwing() {
+        FontUIResource fuente = new FontUIResource(FUENTE_NORMAL);
+        UIManager.put("defaultFont", fuente);
+        // Los diálogos y el selector de archivos crean estos controles de Swing internamente.
+        for (String clave : new String[]{
+                "OptionPane.font", "OptionPane.messageFont", "OptionPane.buttonFont", "FileChooser.font",
+                "Label.font", "Button.font", "ToggleButton.font", "CheckBox.font", "RadioButton.font",
+                "TextField.font", "PasswordField.font", "TextArea.font", "TextPane.font", "EditorPane.font",
+                "FormattedTextField.font", "ComboBox.font", "List.font", "Table.font", "TableHeader.font",
+                "PopupMenu.font", "Menu.font", "MenuItem.font", "CheckBoxMenuItem.font",
+                "RadioButtonMenuItem.font", "ToolTip.font"}) {
+            UIManager.put(clave, fuente);
+        }
+    }
+
     public static PaletaAcceso paletaAcceso(boolean oscuro) {
         return oscuro ? ACCESO_OSCURO : ACCESO_CLARO;
     }
@@ -154,6 +178,11 @@ public final class Tema {
 
     public static Font fuenteInter(float tamano) {
         return new Font(FlatInterFont.FAMILY, Font.PLAIN, 14).deriveFont(tamano);
+    }
+
+    public static Font fuenteTechnoma(float tamano) {
+        Font fuente = new Font("Technoma", Font.PLAIN, 14).deriveFont(tamano);
+        return fuente.getFamily().equalsIgnoreCase("Technoma") ? fuente : fuenteInter(tamano).deriveFont(Font.BOLD);
     }
 
     public static void aplicarBotonPrincipal(JButton boton) {

@@ -84,12 +84,12 @@ INSERT INTO EMPLEADO (ID_Persona, Cod_Empleado, Contrasena, Activo, ID_Rol) VALU
 	(4, 'EMP004', '$argon2id$v=19$m=19456,t=2,p=1$T4dmHj0CQT0ANp8+b2u5Nw$+Dn15neTQngPBEQ/EfFKIWFRMy+G7W2O7AX0T4sY6t8', 1, 4),
 	(5, 'EMP005', '$argon2id$v=19$m=19456,t=2,p=1$srEJuEClgS9EmGMt1ewuJg$T4SHZzzbD7hkfMKKR2XaBuTNsIOo/cSE2vD+iUMiawc', 1, 5);
 
-INSERT INTO CATEGORIA (Nombre_Categoria, Activo) VALUES
-	('Laptops', 1),
-	('Periféricos', 1),
-	('Monitores', 1),
-	('Componentes', 1),
-	('Almacenamiento', 1);
+INSERT INTO CATEGORIA (Nombre_Categoria, Activo, Imagen_Categoria) VALUES
+	(N'Laptops', 1, N'imagenes/categorias/laptops.png'),
+	(N'Periféricos', 1, N'imagenes/categorias/perifericos.png'),
+	(N'Monitores', 1, N'imagenes/categorias/monitores.png'),
+	(N'Componentes', 1, NULL),
+	(N'Almacenamiento', 1, N'imagenes/categorias/almacenamiento.png');
 
 INSERT INTO MARCA (Nombre_Marca, Activo) VALUES
 	('Lenovo', 1),

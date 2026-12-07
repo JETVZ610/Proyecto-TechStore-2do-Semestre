@@ -1,15 +1,17 @@
 package bitybyte.vista;
 
 import bitybyte.sesion.Sesion;
+import bitybyte.modelo.inventario.Producto;
 import bitybyte.utilidades.Tema;
-import bitybyte.vista.componentes.BarraSuperior;
-import bitybyte.vista.componentes.MenuLateral;
+import bitybyte.vista.componentes.BarraTienda;
+import bitybyte.vista.componentes.PanelMarcaAcceso;
 import bitybyte.vista.componentes.DialogoContrasena;
 
 import bitybyte.vista.paneles.PanelCarrito;
 import bitybyte.vista.paneles.PanelCatalogo;
 import bitybyte.vista.paneles.PanelPerfilCliente;
 import bitybyte.vista.paneles.PanelHistorialCliente;
+import bitybyte.vista.paneles.PanelInicioCliente;
 
 import javax.swing.*;
 import java.awt.*;
@@ -28,8 +30,11 @@ public class VentanaClienteOnline extends JFrame {
     private final JPanel contenido =
             new JPanel(layoutContenido);
 
-    private BarraSuperior barraSuperior;
-    private MenuLateral menuLateral;
+    private BarraTienda barraSuperior;
+    private PanelInicioCliente panelInicio;
+    private final PanelInicioCliente.Degradado barraInterior = new PanelInicioCliente.Degradado(true);
+    private String nombreCliente;
+    private boolean oscuro = Tema.leerModoOscuro();
 
     public VentanaClienteOnline(Sesion sesion,
                                 Runnable alCerrarSesion) {
@@ -41,6 +46,7 @@ public class VentanaClienteOnline extends JFrame {
         }
 
         this.sesion = sesion;
+        nombreCliente = sesion.getNombreCompleto();
         this.alCerrarSesion = Objects.requireNonNull(alCerrarSesion);
 
         configurarVentana();
@@ -50,6 +56,7 @@ public class VentanaClienteOnline extends JFrame {
     private void configurarVentana() {
 
         setTitle("Bit&Byte | Tienda online");
+        setIconImage(PanelMarcaAcceso.iconoVentana());
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -60,8 +67,8 @@ public class VentanaClienteOnline extends JFrame {
                 .getMaximumWindowBounds();
 
         setSize(
-                Math.min(1200, pantalla.width),
-                Math.min(760, pantalla.height)
+                Math.min(1190, pantalla.width),
+                Math.min(900, pantalla.height)
         );
 
         setLocationRelativeTo(null);
@@ -71,41 +78,31 @@ public class VentanaClienteOnline extends JFrame {
 
         JPanel contenedor = new JPanel(new BorderLayout());
 
-        barraSuperior = new BarraSuperior(
-                "Catálogo",
-                sesion.getNombreCompleto(),
-                "Cliente online"
-        );
-
-        menuLateral = new MenuLateral(
-                "TIENDA ONLINE",
-                this::cerrarSesion
-        );
-
         inicializarPaneles();
-        inicializarMenu();
-
-        JPanel principal = new JPanel(new BorderLayout());
-
-        principal.add(barraSuperior, BorderLayout.NORTH);
-        principal.add(contenido, BorderLayout.CENTER);
-
-        contenedor.add(menuLateral, BorderLayout.WEST);
-        contenedor.add(principal, BorderLayout.CENTER);
-
+        barraSuperior = new BarraTienda(
+                () -> mostrarPanel("inicio"), () -> abrirCatalogo(null, ""),
+                () -> mostrarPanel("categorias"), texto -> abrirCatalogo(null, texto),
+                () -> mostrarPanel("carrito"), () -> mostrarPanel("perfil"),
+                () -> mostrarPanel("historial"), () -> DialogoContrasena.cambiar(this, sesion),
+                this::cerrarSesion, () -> nombreCliente, () -> oscuro, this::cambiarTema);
+        barraInterior.setLayout(new BorderLayout());
+        contenedor.add(barraInterior, BorderLayout.NORTH);
+        contenedor.add(contenido, BorderLayout.CENTER);
         setContentPane(contenedor);
-
-        mostrarPanel("catalogo", "Catálogo");
-        menuLateral.seleccionar("catalogo");
+        mostrarPanel("inicio");
     }
 
     private void inicializarPaneles() {
 
         panelCatalogo = new PanelCatalogo(sesion);
+        panelCatalogo.setAlComprar(() -> mostrarPanel("carrito"));
 
-        panelCarrito = new PanelCarrito(sesion);
-        panelPerfil = new PanelPerfilCliente(sesion,
-                persona -> barraSuperior.cambiarNombreUsuario(persona.obtenerNombreCompleto()));
+        panelCarrito = new PanelCarrito(sesion, oscuro, this::abrirProductoDelCarrito);
+        panelPerfil = new PanelPerfilCliente(sesion, oscuro,
+                persona -> nombreCliente = persona.obtenerNombreCompleto());
+        panelInicio = new PanelInicioCliente(oscuro,
+                categoria -> abrirCatalogo(categoria.getNombre(), ""), this::abrirDestacado,
+                () -> abrirCatalogo(null, ""), () -> mostrarPanel("categorias"));
 
         panelCatalogo.setAlCambiarCarrito(() -> {
 
@@ -119,57 +116,64 @@ public class VentanaClienteOnline extends JFrame {
 
         contenido.add(panelCarrito, "carrito");
         contenido.add(panelPerfil, "perfil");
-        panelHistorial = new PanelHistorialCliente(sesion, () -> {
-            mostrarPanel("carrito", "Mi carrito");
-            menuLateral.seleccionar("carrito");
-        });
+        panelHistorial = new PanelHistorialCliente(sesion, oscuro, () -> mostrarPanel("carrito"));
         contenido.add(panelHistorial, "historial");
+        contenido.add(panelInicio, "inicio");
+        contenido.add(panelInicio.crearListadoCategorias(), "categorias");
     }
 
-    private void inicializarMenu() {
-
-        menuLateral.agregarOpcion(
-                "catalogo",
-                "Catálogo",
-                () -> mostrarPanel("catalogo", "Catálogo")
-        );
-
-        menuLateral.agregarOpcion(
-                "carrito",
-                "Mi carrito",
-                () -> mostrarPanel("carrito", "Mi carrito")
-        );
-
-        menuLateral.agregarOpcion("historial", "Mis compras", () -> mostrarPanel("historial", "Mis compras"));
-        menuLateral.agregarOpcion("perfil", "Mi perfil", () -> mostrarPanel("perfil", "Mi perfil"));
-
-        menuLateral.agregarAccion("cambiarContrasena", "Cambiar contraseña",
-                () -> DialogoContrasena.cambiar(this, sesion));
+    private void abrirCatalogo(String categoria, String busqueda) {
+        mostrarPanel("catalogo");
+        panelCatalogo.abrirDesdeInicio(categoria, busqueda);
     }
 
-    private void mostrarPanel(String id, String titulo) {
+    private void abrirDestacado(Producto producto, ImageIcon imagen) {
+        if (panelCatalogo.abrirDestacado(producto, imagen)) {
+            mostrarPanel("catalogo");
+        }
+    }
 
+    private void abrirProductoDelCarrito(Producto producto, ImageIcon imagen) {
+        if (panelCatalogo.abrirDetalle(producto, imagen, () -> mostrarPanel("carrito"))) {
+            mostrarPanel("catalogo");
+        }
+    }
+
+    private void cambiarTema() {
+        oscuro = !oscuro;
+        Tema.guardarModoOscuro(oscuro);
+        panelInicio.aplicarTema(oscuro);
+        panelCatalogo.aplicarTema(oscuro);
+        panelCarrito.aplicarTema(oscuro);
+        panelPerfil.aplicarTema(oscuro);
+        panelHistorial.aplicarTema(oscuro);
+    }
+
+    private void mostrarPanel(String id) {
+        boolean inicio = "inicio".equals(id);
+        barraSuperior.cerrarBusqueda();
+        if (inicio && panelInicio.isShowing()) {
+            panelInicio.volverArriba();
+            return;
+        }
+        if (inicio) {
+            panelInicio.integrarBarra(barraSuperior);
+        } else {
+            barraInterior.add(barraSuperior, BorderLayout.CENTER);
+        }
+        barraInterior.setVisible(!inicio);
+        barraSuperior.seleccionar(id);
         layoutContenido.show(contenido, id);
 
-        barraSuperior.cambiarTitulo(titulo);
-
-        if ("catalogo".equals(id)) {
-
-            panelCatalogo.volverAlCatalogo();
-            panelCatalogo.cargarProductos();
-
-        } else if ("carrito".equals(id)) {
-
-            panelCarrito.abrirCarrito();
-
-        } else if ("perfil".equals(id)) {
-
-            panelPerfil.abrir();
-
-        } else if ("historial".equals(id)) {
-
-            panelHistorial.cargar();
+        switch (id) {
+            case "inicio" -> panelInicio.cargarInicio();
+            case "categorias" -> panelInicio.cargarCategorias();
+            case "carrito" -> panelCarrito.abrirCarrito();
+            case "perfil" -> panelPerfil.abrir();
+            case "historial" -> panelHistorial.cargar();
         }
+        getContentPane().revalidate();
+        getContentPane().repaint();
     }
 
 

@@ -112,25 +112,28 @@ public class PanelClientes extends JPanel {
         Comprobante comprobante = dialogo.abrir();
         if (comprobante != null) {
             mostrarMensaje("Venta #" + comprobante.venta() + " confirmada.", Tema.EXITO);
-            mostrarComprobantes(comprador, List.of(comprobante), "Venta confirmada");
+            mostrarComprobantes(comprador, List.of(new Datos(comprobante, comprador.obtenerNombreCompleto(),
+                    comprador.getCedula(), "Venta presencial", null, "Pagado",
+                    null, null, sesion.getNombreCompleto())), "Venta confirmada");
         }
     }
 
     private void abrirHistorial() {
         Persona comprador = consulta.persona();
         mostrarMensaje("Cargando ventas presenciales...", Tema.TEXTO_SECUNDARIO);
-        ejecutar(() -> new VentaLocalDAO().listarHistorial(comprador.getIdPersona(), sesion.getIdPersona()),
+        ejecutar(() -> new VentaLocalDAO().listarHistorialDetallado(comprador.getIdPersona(), sesion.getIdPersona()),
                 ventas -> {
                     if (ventas.isEmpty()) {
                         mostrarMensaje("Este cliente aún no tiene ventas presenciales.", Tema.TEXTO_SECUNDARIO);
                     } else {
                         mostrarMensaje("Historial de ventas disponible.", Tema.TEXTO_SECUNDARIO);
-                        mostrarComprobantes(comprador, ventas, "Historial de ventas presenciales");
+                        mostrarComprobantes(comprador, ventas.stream().map(Datos::desdeVenta).toList(),
+                                "Historial de ventas presenciales");
                     }
                 }, mensaje -> mostrarMensaje(mensaje, Tema.ERROR), "No fue posible consultar el historial.", false);
     }
 
-    private void mostrarComprobantes(Persona comprador, List<Comprobante> ventas, String titulo) {
+    private void mostrarComprobantes(Persona comprador, List<Datos> ventas, String titulo) {
         JTextArea detalle = new JTextArea(14, 46);
         detalle.setEditable(false);
         detalle.setLineWrap(true);
@@ -139,20 +142,20 @@ public class PanelClientes extends JPanel {
         contenido.add(new JScrollPane(detalle), BorderLayout.CENTER);
 
         JComboBox<String> selector = new JComboBox<>();
-        for (Comprobante venta : ventas) {
+        for (Datos datos : ventas) {
+            Comprobante venta = datos.comprobante();
             selector.addItem("Venta #" + venta.venta() + " · " + venta.fecha().format(FECHA_VENTA));
         }
         if (ventas.size() > 1) {
             selector.addActionListener(e -> detalle.setText(
-                    formatearComprobante(comprador, ventas.get(selector.getSelectedIndex()))));
+                    formatearComprobante(comprador, ventas.get(selector.getSelectedIndex()).comprobante())));
             contenido.add(selector, BorderLayout.NORTH);
         }
-        JButton btnFactura = ExportarFactura.crearBoton(() -> new Datos(ventas.get(selector.getSelectedIndex()),
-                comprador.obtenerNombreCompleto(), comprador.getCedula(), "Venta presencial", null, "Pagado"));
+        JButton btnFactura = ExportarFactura.crearBoton(() -> ventas.get(selector.getSelectedIndex()));
         JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         acciones.add(btnFactura);
         contenido.add(acciones, BorderLayout.SOUTH);
-        detalle.setText(formatearComprobante(comprador, ventas.get(0)));
+        detalle.setText(formatearComprobante(comprador, ventas.get(0).comprobante()));
         detalle.setCaretPosition(0);
         JOptionPane.showMessageDialog(this, contenido, titulo, JOptionPane.INFORMATION_MESSAGE);
     }

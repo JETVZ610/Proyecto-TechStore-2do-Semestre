@@ -7,11 +7,14 @@ import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.CargadorImagenes;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.TarjetaProducto;
+import bitybyte.vista.componentes.BotonVisual;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -20,7 +23,22 @@ import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 
 public class PanelCatalogo extends JPanel {
+    private static final int TAMANO_PAGINA = 6;
+    private final JPanel paginaCatalogo = new PaginaCatalogo();
+    private final JLabel titulo = new JLabel();
+    private final JLabel lblAviso = new JLabel(" ");
+    private final JLabel lblPagina = new JLabel();
+    private final JButton anterior = new BotonVisual("‹");
+    private final JButton siguiente = new BotonVisual("›");
+    private final Timer ocultarAviso = new Timer(3200, e -> lblAviso.setText(" "));
+    private JScrollPane scroll;
+    private List<Producto> filtrados = List.of();
+    private int pagina;
+    private boolean oscuro;
+    private Color superficie;
+
     private Runnable alCambiarCarrito = () -> {};
+    private Runnable alComprar = () -> {};
 
     private final CardLayout layoutVistas = new CardLayout();
 
@@ -54,8 +72,18 @@ public class PanelCatalogo extends JPanel {
     private final JLabel lblResultados =
             new JLabel("Cargando productos...");
 
-    private final JPanel tarjetas =
-            new JPanel(new GridLayout(0, 2, 12, 12));
+    private final JPanel tarjetas = new JPanel(new GridLayout(0, 3, 12, 14)) {
+        @Override
+        public void doLayout() {
+            GridLayout distribucion = (GridLayout) getLayout();
+            int columnas = getWidth() < 780 ? 2 : 3;
+            if (distribucion.getColumns() != columnas) {
+                distribucion.setColumns(columnas);
+                revalidate();
+            }
+            super.doLayout();
+        }
+    };
 
     private List<Producto> productos = List.of();
 
@@ -84,13 +112,14 @@ public class PanelCatalogo extends JPanel {
         setLayout(new BorderLayout(0, 16));
         setBackground(Tema.FONDO);
 
-        setBorder(BorderFactory.createEmptyBorder(
-                24, 24, 24, 24));
-
         inicializarComponentes();
+        ocultarAviso.setRepeats(false);
+        aplicarTema(Tema.leerModoOscuro());
 
         listado.setOpaque(false);
+        vistas.setOpaque(false);
         contenedorDetalle.setOpaque(false);
+        contenedorDetalle.setBorder(BorderFactory.createEmptyBorder(14, 24, 14, 24));
 
         vistas.add(listado, "listado");
         vistas.add(contenedorDetalle, "detalle");
@@ -101,90 +130,126 @@ public class PanelCatalogo extends JPanel {
     }
 
     private void inicializarComponentes() {
-
-        JPanel encabezado = new JPanel();
-
-        encabezado.setLayout(
-                new BoxLayout(encabezado, BoxLayout.Y_AXIS));
-
+        paginaCatalogo.setLayout(new BorderLayout(0, 18));
+        paginaCatalogo.setBorder(BorderFactory.createEmptyBorder(24, 26, 24, 26));
+        JPanel encabezado = new JPanel(new MigLayout("insets 0, wrap 2, fillx",
+                "[grow 65,fill][0:230:360,grow 35,fill]"));
         encabezado.setOpaque(false);
-
-        JLabel titulo = new JLabel(
-                "Encuentra tu próxima tecnología");
-
-        titulo.setFont(Tema.FUENTE_TITULO);
-        titulo.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JLabel subtitulo = new JLabel(
-                "Explora nuestro catálogo de productos.");
-
-        subtitulo.setForeground(Tema.TEXTO_SECUNDARIO);
-        subtitulo.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        JPanel filtros = new JPanel(
-                new BorderLayout(10, 0));
-
-        filtros.setOpaque(false);
-        filtros.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        filtros.setMaximumSize(
-                new Dimension(Integer.MAX_VALUE, 38));
-
-        txtBuscar.putClientProperty(
-                "JTextField.placeholderText",
-                "Buscar producto o marca..."
-        );
-
+        configurarTitulo();
+        encabezado.add(titulo, "span 2, gapbottom 12px");
+        txtBuscar.setFont(Tema.fuenteInter(17));
+        txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar producto o marca");
+        txtBuscar.getAccessibleContext().setAccessibleName("Buscar producto o marca");
+        cmbCategoria.setFont(Tema.fuenteInter(17));
+        cmbCategoria.getAccessibleContext().setAccessibleName("Filtrar por categoría");
         cmbCategoria.addItem("Todas las categorías");
+        encabezado.add(txtBuscar, "h 49px!");
+        encabezado.add(cmbCategoria, "h 49px!");
+        encabezado.add(btnActualizar, "span 2, w pref!, al right");
+        paginaCatalogo.add(encabezado, BorderLayout.NORTH);
 
-        cmbCategoria.setPreferredSize(
-                new Dimension(170, 38));
-
-        JPanel acciones = new JPanel(
-                new BorderLayout(10, 0));
-
-        acciones.setOpaque(false);
-
-        acciones.add(cmbCategoria, BorderLayout.CENTER);
-        acciones.add(btnActualizar, BorderLayout.EAST);
-
-        filtros.add(txtBuscar, BorderLayout.CENTER);
-        filtros.add(acciones, BorderLayout.EAST);
-
-        lblResultados.setFont(Tema.FUENTE_PEQUENA);
-        lblResultados.setForeground(Tema.TEXTO_SECUNDARIO);
-        lblResultados.setAlignmentX(Component.LEFT_ALIGNMENT);
-
-        encabezado.add(titulo);
-        encabezado.add(Box.createVerticalStrut(5));
-        encabezado.add(subtitulo);
-        encabezado.add(Box.createVerticalStrut(18));
-        encabezado.add(filtros);
-        encabezado.add(Box.createVerticalStrut(12));
-        encabezado.add(lblResultados);
-
-        listado.add(encabezado, BorderLayout.NORTH);
-
+        JPanel cuadro = new JPanel(new BorderLayout(0, 14)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D dibujo = (Graphics2D) g.create();
+                dibujo.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                dibujo.setColor(new Color(0, 0, 0, 22));
+                dibujo.fillRoundRect(4, 5, getWidth() - 4, getHeight() - 5, 20, 20);
+                dibujo.setColor(superficie);
+                dibujo.fillRoundRect(0, 0, getWidth() - 5, getHeight() - 5, 20, 20);
+                dibujo.dispose();
+            }
+        };
+        cuadro.setOpaque(false);
+        cuadro.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
         tarjetas.setOpaque(false);
+        JPanel productosPagina = new JPanel(new BorderLayout());
+        productosPagina.setOpaque(false);
+        productosPagina.add(tarjetas, BorderLayout.NORTH);
+        cuadro.add(productosPagina, BorderLayout.CENTER);
+        cuadro.add(lblResultados, BorderLayout.NORTH);
 
-        JPanel contenedor = new JPanel(new BorderLayout());
+        JPanel controles = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
+        controles.setOpaque(false);
+        anterior.getAccessibleContext().setAccessibleName("Página anterior");
+        siguiente.getAccessibleContext().setAccessibleName("Página siguiente");
+        controles.add(anterior);
+        controles.add(lblPagina);
+        controles.add(siguiente);
+        cuadro.add(controles, BorderLayout.SOUTH);
+        paginaCatalogo.add(cuadro, BorderLayout.CENTER);
 
-        contenedor.setBackground(Tema.FONDO);
-        contenedor.add(tarjetas, BorderLayout.NORTH);
-
-        JScrollPane scroll = new JScrollPane(contenedor);
-
-        scroll.setBorder(BorderFactory.createEmptyBorder());
-
-        scroll.setHorizontalScrollBarPolicy(
-                JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
-
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-
+        scroll = new JScrollPane(paginaCatalogo);
+        scroll.setBorder(null);
+        scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.getVerticalScrollBar().setUnitIncrement(20);
         listado.add(scroll, BorderLayout.CENTER);
+        lblAviso.setBorder(BorderFactory.createEmptyBorder(4, 27, 5, 27));
+        listado.add(lblAviso, BorderLayout.SOUTH);
 
+        anterior.addActionListener(e -> cambiarPagina(-1));
+        siguiente.addActionListener(e -> cambiarPagina(1));
         configurarEventos();
     }
+
+    private void configurarTitulo() {
+        titulo.setFont(Tema.fuenteTechnoma(Tema.TAMANO_TITULO_TIENDA));
+        titulo.setText("<html>Encuentra tu pr<font face='Inter'><b>ó</b></font>xima tecnolog"
+                + "<font face='Inter'><b>í</b></font>a</html>");
+    }
+
+    public void aplicarTema(boolean oscuro) {
+        this.oscuro = oscuro;
+        superficie = Color.decode(oscuro ? "#18243D" : "#FFFFFF");
+        Color fondo = Color.decode(oscuro ? "#0F1624" : "#F5F7FA");
+        Color texto = Color.decode(oscuro ? "#F1F5F9" : "#172033");
+        Color secundario = Color.decode(oscuro ? "#CBD5E1" : "#526078");
+        paginaCatalogo.setBackground(fondo);
+        scroll.setBackground(fondo);
+        scroll.getViewport().setBackground(fondo);
+        setBackground(fondo);
+        titulo.setForeground(texto);
+        lblResultados.setForeground(secundario);
+        lblPagina.setForeground(texto);
+        for (JButton flecha : List.of(anterior, siguiente)) {
+            flecha.putClientProperty("FlatLaf.style", Map.of("background", superficie,
+                    "foreground", texto, "disabledBackground", superficie, "disabledText", secundario,
+                    "hoverBackground", Color.decode(oscuro ? "#263B57" : "#E7EEF6")));
+        }
+        String colorSuperficie = oscuro ? "#18243D" : "#FFFFFF";
+        btnActualizar.putClientProperty("FlatLaf.style",
+                Map.of("background", superficie, "foreground", texto, "hoverBackground",
+                        Color.decode(oscuro ? "#263B57" : "#E7EEF6")));
+        txtBuscar.setBackground(superficie);
+        txtBuscar.setForeground(texto);
+        txtBuscar.setCaretColor(texto);
+        txtBuscar.putClientProperty("FlatLaf.style", Map.of("placeholderForeground", secundario));
+        cmbCategoria.setBackground(superficie);
+        cmbCategoria.setForeground(texto);
+        cmbCategoria.putClientProperty("FlatLaf.style",
+                "buttonBackground: " + colorSuperficie + "; buttonArrowColor: "
+                        + (oscuro ? "#CBD5E1" : "#526078") + ";");
+        mostrarPagina();
+        if (detalleActual != null) {
+            detalleActual.aplicarTema(oscuro);
+        }
+        repaint();
+    }
+
+    private void cambiarPagina(int paso) {
+        pagina += paso;
+        mostrarPagina();
+        scroll.getVerticalScrollBar().setValue(0);
+    }
+
+    private static class PaginaCatalogo extends JPanel implements Scrollable {
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle area, int eje, int direccion) { return 20; }
+        @Override public int getScrollableBlockIncrement(Rectangle area, int eje, int direccion) { return Math.max(20, area.height - 20); }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    }
+
 
     private void configurarEventos() {
 
@@ -224,6 +289,10 @@ public class PanelCatalogo extends JPanel {
                 java.util.Objects.requireNonNull(alCambiarCarrito);
     }
 
+    public void setAlComprar(Runnable alComprar) {
+        this.alComprar = java.util.Objects.requireNonNull(alComprar);
+    }
+
     public void cargarProductos() {
 
         if (cargando || agregando) {
@@ -231,6 +300,7 @@ public class PanelCatalogo extends JPanel {
         }
 
         cargando = true;
+        habilitarCompras(false);
 
         btnActualizar.setEnabled(false);
 
@@ -321,6 +391,9 @@ public class PanelCatalogo extends JPanel {
                 categorias.add(
                         producto.getCategoria().getNombre());
             }
+            if (seleccionAnterior != null && !"Todas las categorías".equals(seleccionAnterior)) {
+                categorias.add(seleccionAnterior.toString());
+            }
 
             for (String categoria : categorias) {
                 cmbCategoria.addItem(categoria);
@@ -342,13 +415,43 @@ public class PanelCatalogo extends JPanel {
         }
     }
 
+    public void abrirDesdeInicio(String categoria, String busqueda) {
+        volverAlCatalogo();
+        txtBuscar.setText(busqueda);
+        if (categoria == null) {
+            cmbCategoria.setSelectedIndex(cmbCategoria.getItemCount() == 0 ? -1 : 0);
+        } else {
+            boolean existe = false;
+            for (int i = 0; i < cmbCategoria.getItemCount(); i++) {
+                existe |= categoria.equalsIgnoreCase(cmbCategoria.getItemAt(i));
+            }
+            if (!existe) {
+                cmbCategoria.addItem(categoria);
+            }
+            cmbCategoria.setSelectedItem(categoria);
+        }
+        cargarProductos();
+    }
+
+    public boolean abrirDestacado(Producto producto, ImageIcon imagen) {
+        return abrirDetalle(producto, imagen, () -> abrirDesdeInicio(null, ""));
+    }
+
+    public boolean abrirDetalle(Producto producto, ImageIcon imagen, Runnable volver) {
+        if (agregando) {
+            return false;
+        }
+        mostrarDetalle(producto, imagen, volver);
+        return true;
+    }
+
     private void filtrarProductos() {
 
         if (cargando) {
             return;
         }
 
-        tarjetas.removeAll();
+        List<Producto> coincidencias = new ArrayList<>();
 
         String busqueda = txtBuscar.getText()
                 .trim()
@@ -356,8 +459,6 @@ public class PanelCatalogo extends JPanel {
 
         String categoriaSeleccionada =
                 (String) cmbCategoria.getSelectedItem();
-
-        int cantidad = 0;
 
         for (Producto producto : productos) {
 
@@ -381,22 +482,33 @@ public class PanelCatalogo extends JPanel {
 
             if (coincideBusqueda && coincideCategoria) {
 
-                tarjetas.add(new TarjetaProducto(
-                        producto,
-                        imagenes.get(producto.getIdProducto()),
-                        this::mostrarDetalle
-                ));
-
-                cantidad++;
+                coincidencias.add(producto);
             }
         }
 
+        filtrados = coincidencias;
+        pagina = 0;
         lblResultados.setText(
-                cantidad == 0
+                filtrados.isEmpty()
                         ? "No se encontraron productos."
-                        : cantidad + " productos encontrados."
+                        : filtrados.size() + " productos encontrados."
         );
+        mostrarPagina();
+        scroll.getVerticalScrollBar().setValue(0);
+    }
 
+    private void mostrarPagina() {
+        int totalPaginas = Math.max(1, (filtrados.size() + TAMANO_PAGINA - 1) / TAMANO_PAGINA);
+        pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
+        tarjetas.removeAll();
+        int inicio = pagina * TAMANO_PAGINA;
+        for (Producto producto : filtrados.subList(inicio, Math.min(inicio + TAMANO_PAGINA, filtrados.size()))) {
+            tarjetas.add(new TarjetaProducto(producto, imagenes.get(producto.getIdProducto()), oscuro,
+                    !agregando && !cargando, this::mostrarDetalle, p -> agregarAlCarrito(p, 1, null, true)));
+        }
+        lblPagina.setText(filtrados.isEmpty() ? " " : (pagina + 1) + " / " + totalPaginas);
+        anterior.setEnabled(pagina > 0);
+        siguiente.setEnabled(pagina + 1 < totalPaginas);
         tarjetas.revalidate();
         tarjetas.repaint();
     }
@@ -407,11 +519,14 @@ public class PanelCatalogo extends JPanel {
             return;
         }
 
+        mostrarDetalle(producto, imagenes.get(producto.getIdProducto()), this::volverAlCatalogo);
+    }
+
+    private void mostrarDetalle(Producto producto, ImageIcon imagen, Runnable volver) {
         detalleActual = new PanelDetalleProducto(
-                producto,
-                imagenes.get(producto.getIdProducto()),
-                this::volverAlCatalogo,
-                cantidad -> agregarAlCarrito(producto, cantidad)
+                producto, imagen, volver,
+                cantidad -> agregarAlCarrito(producto, cantidad, detalleActual, false),
+                () -> agregarAlCarrito(producto, 1, detalleActual, true), oscuro
         );
 
         contenedorDetalle.removeAll();
@@ -431,7 +546,7 @@ public class PanelCatalogo extends JPanel {
     }
 
     private void agregarAlCarrito(Producto producto,
-                                  int cantidad) {
+                                  int cantidad, PanelDetalleProducto detalle, boolean abrirCarrito) {
 
         if (agregando || cargando) {
             return;
@@ -441,9 +556,13 @@ public class PanelCatalogo extends JPanel {
 
         btnActualizar.setEnabled(false);
 
-        PanelDetalleProducto detalle = detalleActual;
-
-        detalle.establecerProcesando(true);
+        if (detalle != null) {
+            detalle.establecerProcesando(true);
+        } else {
+            ocultarAviso.stop();
+            lblAviso.setText("Agregando al carrito…");
+        }
+        habilitarCompras(false);
 
         SwingWorker<Boolean, Void> worker =
                 new SwingWorker<>() {
@@ -466,19 +585,26 @@ public class PanelCatalogo extends JPanel {
 
                         btnActualizar.setEnabled(true);
 
-                        detalle.establecerProcesando(false);
-
+                        if (detalle != null) {
+                            detalle.establecerProcesando(false);
+                        }
+                        habilitarCompras(true);
                         try {
 
                             if (get()) {
 
-                                detalle.mostrarResultado(
+                                mostrarResultado(detalle,
                                         "Producto agregado correctamente al carrito.",
                                         true);
+                                if (abrirCarrito && isShowing()) {
+                                    alComprar.run();
+                                } else {
+                                    alCambiarCarrito.run();
+                                }
 
                             } else {
 
-                                detalle.mostrarResultado(
+                                mostrarResultado(detalle,
                                         "Cantidad no disponible o stock insuficiente.",
                                         false);
                             }
@@ -487,23 +613,40 @@ public class PanelCatalogo extends JPanel {
 
                             Thread.currentThread().interrupt();
 
-                            detalle.mostrarResultado(
+                            mostrarResultado(detalle,
                                     "La operación fue interrumpida.",
                                     false);
 
                         } catch (ExecutionException e) {
 
-                            detalle.mostrarResultado(
+                            mostrarResultado(detalle,
                                     "No fue posible agregar el producto al carrito.",
                                     false);
                         }
 
-                        filtrarProductos();
-                        alCambiarCarrito.run();
                     }
                 };
 
         worker.execute();
+    }
+
+    private void habilitarCompras(boolean habilitadas) {
+        for (Component componente : tarjetas.getComponents()) {
+            if (componente instanceof TarjetaProducto tarjeta) {
+                tarjeta.habilitarCompra(habilitadas);
+            }
+        }
+    }
+
+    private void mostrarResultado(PanelDetalleProducto detalle, String mensaje, boolean exito) {
+        if (detalle != null) {
+            detalle.mostrarResultado(mensaje, exito);
+        } else {
+            lblAviso.setForeground(Color.decode(exito ? (oscuro ? "#86E6AC" : "#18713F")
+                    : (oscuro ? "#FF9EA3" : "#B42332")));
+            lblAviso.setText(mensaje);
+            ocultarAviso.restart();
+        }
     }
 
     private void mostrarErrorCarga() {
@@ -511,26 +654,12 @@ public class PanelCatalogo extends JPanel {
         productos = List.of();
         imagenes.clear();
 
-        tarjetas.removeAll();
-
-        tarjetas.revalidate();
-        tarjetas.repaint();
+        filtrados = List.of();
+        mostrarPagina();
 
         lblResultados.setText(
                 "Error al cargar el catálogo. " +
                         "Presiona Actualizar para reintentar.");
     }
 
-    private void mostrarMensaje(String mensaje, int tipo) {
-
-        if (isShowing()) {
-
-            JOptionPane.showMessageDialog(
-                    this,
-                    mensaje,
-                    "Bit&Byte",
-                    tipo
-            );
-        }
-    }
 }

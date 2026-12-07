@@ -123,17 +123,20 @@ public class ClienteOnlineDAO {
     }
 
     public boolean requiereDatosParaRegistro(String cedula, String correo) throws SQLException {
+        return consultarPersonaParaRegistro(cedula, correo) == null;
+    }
+
+    public Persona consultarPersonaParaRegistro(String cedula, String correo) throws SQLException {
         validarCedula(cedula);
         validarCorreo(correo);
 
         try (Connection con = Conexion.obtenerConexion()) {
             Persona persona = personaDAO.buscarPorCedula(con, cedula);
-            if (persona == null) {
-                return true;
+            if (persona != null) {
+                validarCorreoDePersona(persona, correo);
+                comprobarCuentaNueva(con, persona.getIdPersona(), false);
             }
-            validarCorreoDePersona(persona, correo);
-            comprobarCuentaNueva(con, persona.getIdPersona(), false);
-            return false;
+            return persona;
         }
     }
 

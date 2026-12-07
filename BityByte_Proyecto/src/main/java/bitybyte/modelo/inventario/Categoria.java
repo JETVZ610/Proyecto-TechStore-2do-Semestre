@@ -6,17 +6,24 @@ public class Categoria implements Desactivable {
     private final int idCategoria;
     private String nombre;
     private boolean activo;
+    private final String imagen;
 
     public Categoria(int idCategoria, String nombre, boolean activo){
+        this(idCategoria, nombre, activo, null);
+    }
+
+    public Categoria(int idCategoria, String nombre, boolean activo, String imagen){
         validarNombre(nombre);
 
         this.idCategoria = idCategoria;
         this.nombre = nombre;
         this.activo = activo;
+        this.imagen = imagen;
     }
 
     public int getIdCategoria(){return idCategoria;}
     public String getNombre(){return nombre;}
+    public String getImagen(){return imagen;}
 
     public void actualizarNombre(String nombre){
         validarNombre(nombre);

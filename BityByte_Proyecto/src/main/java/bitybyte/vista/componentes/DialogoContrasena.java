@@ -5,12 +5,16 @@ import bitybyte.DAO.EmpleadoDAO;
 import bitybyte.sesion.Sesion;
 import bitybyte.sesion.Sesion.TipoAcceso;
 import bitybyte.utilidades.Tema;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.*;
 import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 public class DialogoContrasena extends JDialog {
@@ -23,9 +27,13 @@ public class DialogoContrasena extends JDialog {
     private final JPasswordField txtActual = new JPasswordField(24);
     private final JPasswordField txtNueva = new JPasswordField(24);
     private final JPasswordField txtConfirmacion = new JPasswordField(24);
-    private final JButton btnGuardar = new JButton("Guardar contraseña");
-    private final JButton btnCancelar = new JButton("Cancelar");
+    private final JButton btnGuardar = new BotonDegradado("Guardar Contraseña", true, 20);
+    private final JButton btnCancelar = new BotonDegradado("Cancelar", false, 20);
     private final JLabel lblMensaje = new JLabel(" ");
+    private final JLabel lblCoincidencia = new JLabel(" ");
+    private final boolean oscuro = Tema.leerModoOscuro();
+    private final Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
+    private boolean procesando;
     private String correoRecuperado;
 
     public static void cambiar(Window ventana, Sesion sesion) {
@@ -47,41 +55,77 @@ public class DialogoContrasena extends JDialog {
 
         txtCorreo.setText(correo);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setResizable(false);
         inicializarComponentes();
         pack();
         setLocationRelativeTo(ventana);
     }
 
     private void inicializarComponentes() {
-        JPanel contenido = new JPanel(new BorderLayout(0, 12));
-        contenido.setBorder(BorderFactory.createEmptyBorder(16, 16, 8, 16));
-        String acceso = tipoAcceso == TipoAcceso.EMPLEADO ? "Empleado" : "Cliente online";
-        JLabel titulo = new JLabel(recuperacion ? "Recuperación simulada · " + acceso : acceso);
-        titulo.setFont(Tema.FUENTE_SUBTITULO);
-        contenido.add(titulo, BorderLayout.NORTH);
+        JPanel fondo = new JPanel(new BorderLayout());
+        fondo.setBackground(Color.decode(oscuro ? "#0A101D" : "#EFF2F6"));
+        fondo.setBorder(BorderFactory.createEmptyBorder(10, 10, 12, 12));
+        JPanel contenido = new JPanel(new MigLayout("insets 18px 22px 12px, fillx, wrap 1, gapy 8px",
+                "[550px:pref,grow,fill]")) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D dibujo = (Graphics2D) g.create();
+                try {
+                    dibujo.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    dibujo.setColor(new Color(0, 0, 0, 38));
+                    dibujo.fillRoundRect(3, 4, getWidth() - 4, getHeight() - 4, 22, 22);
+                    dibujo.setColor(paleta.fondo());
+                    dibujo.fillRoundRect(0, 0, getWidth() - 4, getHeight() - 5, 22, 22);
+                } finally {
+                    dibujo.dispose();
+                }
+            }
+        };
+        contenido.setOpaque(false);
+        String acceso = tipoAcceso == TipoAcceso.EMPLEADO ? "Empleado" : "Cliente";
+        JLabel titulo = new JLabel(recuperacion ? "Recupera tu clave de " + acceso : "Cambia tu clave");
+        titulo.setFont(Tema.fuenteTechnoma(36));
+        titulo.setForeground(paleta.texto());
+        contenido.add(titulo);
+        JLabel indicacion = new JLabel(recuperacion
+                ? "Completa los campos para recuperar tu contraseña de acceso."
+                : "Completa los campos para cambiar tu contraseña de acceso.");
+        indicacion.setFont(Tema.fuenteInter(16));
+        indicacion.setForeground(paleta.textoSecundario());
+        contenido.add(indicacion, "gapbottom 8px");
 
-        JPanel campos = new JPanel(new GridLayout(0, 2, 10, 8));
+        JPanel campos = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 4px", "[grow,fill]"));
+        campos.setOpaque(false);
         if (recuperacion) {
-            agregarCampo(campos, "Cédula", txtCedula);
+            agregarCampo(campos, "Cédula de Identidad", txtCedula);
             agregarCampo(campos, "Correo electrónico", txtCorreo);
         } else {
             agregarCampo(campos, "Contraseña actual", txtActual);
         }
         agregarCampo(campos, "Nueva contraseña", txtNueva);
         agregarCampo(campos, "Confirmar contraseña", txtConfirmacion);
-        contenido.add(campos, BorderLayout.CENTER);
+        contenido.add(campos);
 
-        JPanel pie = new JPanel(new BorderLayout(0, 8));
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        pie.add(lblMensaje, BorderLayout.NORTH);
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        Tema.aplicarBotonPrincipal(btnGuardar);
-        acciones.add(btnCancelar);
-        acciones.add(btnGuardar);
-        pie.add(acciones, BorderLayout.SOUTH);
-        contenido.add(pie, BorderLayout.SOUTH);
+        lblCoincidencia.setFont(Tema.fuenteInter(14));
+        lblCoincidencia.setForeground(colorError());
+        contenido.add(lblCoincidencia, "w 0:pref");
+        lblMensaje.setFont(Tema.fuenteInter(14));
+        contenido.add(lblMensaje, "w 0:pref");
+        JPanel acciones = new JPanel(new MigLayout("insets 0, fillx, gapx 8px", "[grow][] []"));
+        acciones.setOpaque(false);
+        acciones.add(btnCancelar, "cell 1 0, w 194px!, h 54px!");
+        acciones.add(btnGuardar, "cell 2 0, w 235px!, h 54px!");
+        contenido.add(acciones);
 
-        add(contenido, BorderLayout.CENTER);
+        fondo.add(contenido);
+        setContentPane(fondo);
+        DocumentListener comparacion = new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent e) { comprobarCoincidencia(); }
+            @Override public void removeUpdate(DocumentEvent e) { comprobarCoincidencia(); }
+            @Override public void changedUpdate(DocumentEvent e) { comprobarCoincidencia(); }
+        };
+        txtNueva.getDocument().addDocumentListener(comparacion);
+        txtConfirmacion.getDocument().addDocumentListener(comparacion);
         btnGuardar.addActionListener(e -> guardar());
         btnCancelar.addActionListener(e -> dispose());
         getRootPane().setDefaultButton(btnGuardar);
@@ -89,9 +133,43 @@ public class DialogoContrasena extends JDialog {
 
     private void agregarCampo(JPanel panel, String nombre, JComponent campo) {
         JLabel etiqueta = new JLabel(nombre);
+        etiqueta.setForeground(paleta.texto());
+        etiqueta.setFont(Tema.fuenteInter(17));
         etiqueta.setLabelFor(campo);
         panel.add(etiqueta);
-        panel.add(campo);
+        Color superficie = Color.decode(oscuro ? "#202E47" : "#FFFFFF");
+        Color borde = Color.decode(oscuro ? "#43536D" : "#C9CDD5");
+        campo.setFont(Tema.fuenteInter(16));
+        campo.setBackground(superficie);
+        campo.setForeground(paleta.texto());
+        if (campo instanceof JTextField entrada) {
+            entrada.setCaretColor(paleta.texto());
+            entrada.setDisabledTextColor(paleta.textoSecundario());
+        }
+        Map<String, Object> estilo = new java.util.HashMap<>(Map.of("arc", 10, "borderColor", borde,
+                "focusedBackground", superficie, "disabledBackground", superficie));
+        if (campo instanceof JPasswordField) {
+            estilo.put("showRevealButton", true);
+        }
+        campo.putClientProperty("FlatLaf.style", estilo);
+        panel.add(campo, "w 385px!, h 41px!, gapbottom 5px");
+    }
+
+    private Color colorError() {
+        return oscuro ? Color.decode("#FFA7AD") : Tema.ERROR;
+    }
+
+    private void comprobarCoincidencia() {
+        char[] nueva = txtNueva.getPassword();
+        char[] confirmacion = txtConfirmacion.getPassword();
+        boolean coinciden;
+        try {
+            coinciden = Arrays.equals(nueva, confirmacion);
+        } finally {
+            borrar(nueva, confirmacion);
+        }
+        lblCoincidencia.setText(coinciden ? " " : "Las contraseñas no coinciden");
+        btnGuardar.setEnabled(!procesando && coinciden);
     }
 
     private void guardar() {
@@ -109,7 +187,6 @@ public class DialogoContrasena extends JDialog {
         char[] actual = txtActual.getPassword();
         char[] nueva = txtNueva.getPassword();
         char[] confirmacion = txtConfirmacion.getPassword();
-        limpiarCampos();
         if ((!recuperacion && actual.length == 0) || nueva.length == 0 || nueva.length > 255) {
             borrar(actual, nueva, confirmacion);
             mostrarMensaje(recuperacion ? "Ingresa una contraseña de 1 a 255 caracteres."
@@ -118,11 +195,12 @@ public class DialogoContrasena extends JDialog {
         }
         if (!Arrays.equals(nueva, confirmacion)) {
             borrar(actual, nueva, confirmacion);
-            mostrarMensaje("Las contraseñas nuevas no coinciden.", Tema.ERROR);
+            mostrarMensaje("Las contraseñas no coinciden", Tema.ERROR);
             return;
         }
 
         establecerProcesando(true);
+        limpiarCampos();
         mostrarMensaje("Guardando contraseña...", Tema.TEXTO_SECUNDARIO);
         new SwingWorker<Boolean, Void>() {
             @Override
@@ -178,16 +256,18 @@ public class DialogoContrasena extends JDialog {
     }
 
     private void establecerProcesando(boolean procesando) {
+        this.procesando = procesando;
         setDefaultCloseOperation(procesando ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
         for (JComponent campo : List.of(txtCedula, txtCorreo, txtActual, txtNueva, txtConfirmacion,
-                btnGuardar, btnCancelar)) {
+                btnCancelar)) {
             campo.setEnabled(!procesando);
         }
+        comprobarCoincidencia();
     }
 
     private void mostrarMensaje(String mensaje, Color color) {
         lblMensaje.setText(mensaje);
-        lblMensaje.setForeground(color);
+        lblMensaje.setForeground(Tema.ERROR.equals(color) ? colorError() : paleta.textoSecundario());
         lblMensaje.setToolTipText(mensaje);
     }
 

@@ -34,7 +34,7 @@ public class PanelClasificaciones extends JPanel {
         }
     }
 
-    private record Fila(int id, String nombre, boolean activa) {}
+    private record Fila(int id, String nombre, boolean activa, String imagen) {}
 
     private final Sesion sesion;
     private final CategoriaDAO categoriaDAO = new CategoriaDAO();
@@ -165,12 +165,12 @@ public class PanelClasificaciones extends JPanel {
         if (tipo == Tipo.CATEGORIAS) {
             return categoriaDAO.listar(responsable).stream()
                     .map(categoria -> new Fila(categoria.getIdCategoria(), categoria.getNombre(),
-                            categoria.estaActivo()))
+                            categoria.estaActivo(), categoria.getImagen()))
                     .toList();
         }
 
         return marcaDAO.listar(responsable).stream()
-                .map(marca -> new Fila(marca.getIdMarca(), marca.getNombre(), marca.estaActivo()))
+                .map(marca -> new Fila(marca.getIdMarca(), marca.getNombre(), marca.estaActivo(), null))
                 .toList();
     }
 
@@ -200,6 +200,10 @@ public class PanelClasificaciones extends JPanel {
     }
 
     private void editarNombre(Fila fila) {
+        if (tipo == Tipo.CATEGORIAS) {
+            editarCategoria(fila);
+            return;
+        }
         String titulo = (fila == null ? "Nueva " : "Editar ") + nombre;
         String anterior = fila == null ? "" : fila.nombre();
         String texto = (String) JOptionPane.showInputDialog(this, "Nombre de la " + nombre,
@@ -219,13 +223,38 @@ public class PanelClasificaciones extends JPanel {
 
         int responsable = sesion.getIdPersona();
         if (fila == null) {
-            guardar(() -> tipo == Tipo.CATEGORIAS ? categoriaDAO.insertar(nombre, responsable) != null
-                    : marcaDAO.insertar(nombre, responsable) != null, tipo.nombre + " creada.");
+            guardar(() -> marcaDAO.insertar(nombre, responsable) != null, tipo.nombre + " creada.");
         } else {
-            guardar(() -> tipo == Tipo.CATEGORIAS
-                    ? categoriaDAO.actualizar(fila.id(), anterior, nombre, responsable)
-                    : marcaDAO.actualizar(fila.id(), anterior, nombre, responsable),
+            guardar(() -> marcaDAO.actualizar(fila.id(), anterior, nombre, responsable),
                     "Nombre actualizado.");
+        }
+    }
+
+    private void editarCategoria(Fila fila) {
+        JTextField campo = new JTextField(fila == null ? "" : fila.nombre(), 24);
+        SelectorImagenProducto imagen = new SelectorImagenProducto(fila == null ? null : fila.imagen(), true);
+        JPanel formulario = new JPanel(new BorderLayout(0, 8));
+        formulario.add(new JLabel("Nombre de la categoría"), BorderLayout.NORTH);
+        formulario.add(campo, BorderLayout.CENTER);
+        formulario.add(imagen, BorderLayout.SOUTH);
+        String titulo = fila == null ? "Nueva categoría" : "Editar categoría";
+        while (JOptionPane.showConfirmDialog(this, formulario, titulo,
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+            String texto = campo.getText().trim();
+            if (texto.isEmpty() || texto.length() > 100 || imagen.estaCargando()) {
+                JOptionPane.showMessageDialog(this, imagen.estaCargando()
+                        ? "Espera a que termine la vista previa." : "Ingresa un nombre de entre 1 y 100 caracteres.");
+                continue;
+            }
+            var seleccion = imagen.getSeleccion();
+            int responsable = sesion.getIdPersona();
+            if (fila == null) {
+                guardar(() -> categoriaDAO.insertar(texto, seleccion, responsable) != null, "Categoría creada.");
+            } else if (!texto.equals(fila.nombre()) || seleccion != null) {
+                guardar(() -> categoriaDAO.actualizar(fila.id(), fila.nombre(), texto, fila.imagen(),
+                        seleccion, responsable), "Categoría actualizada.");
+            }
+            return;
         }
     }
 

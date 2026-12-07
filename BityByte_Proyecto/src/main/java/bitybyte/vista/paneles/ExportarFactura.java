@@ -11,6 +11,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.LocalDate;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Supplier;
@@ -18,21 +19,26 @@ import java.util.function.Supplier;
 final class ExportarFactura {
 
     private static final String GUARDANDO = "guardandoFactura";
+    record VistaPrevia(LocalDate fecha, byte[] pdf) {}
 
     private ExportarFactura() {}
 
     static JButton crearBoton(Supplier<Datos> datos) {
         JButton boton = new JButton("Guardar factura PDF");
-        boton.addActionListener(e -> {
-            Datos factura = datos.get();
-            if (factura != null && !Boolean.TRUE.equals(boton.getClientProperty(GUARDANDO))) {
-                elegirDestino(boton, factura, datos);
-            }
-        });
+        configurarBoton(boton, datos, () -> null);
         return boton;
     }
 
-    private static void elegirDestino(JButton boton, Datos factura, Supplier<Datos> datos) {
+    static void configurarBoton(JButton boton, Supplier<Datos> datos, Supplier<VistaPrevia> vista) {
+        boton.addActionListener(e -> {
+            Datos factura = datos.get();
+            if (factura != null && !Boolean.TRUE.equals(boton.getClientProperty(GUARDANDO))) {
+                elegirDestino(boton, factura, datos, vista.get());
+            }
+        });
+    }
+
+    private static void elegirDestino(JButton boton, Datos factura, Supplier<Datos> datos, VistaPrevia vista) {
         JFileChooser selector = new JFileChooser();
         selector.setDialogTitle("Guardar factura PDF");
         selector.setFileFilter(new FileNameExtensionFilter("Documento PDF", "pdf"));
@@ -64,7 +70,7 @@ final class ExportarFactura {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws IOException {
-                guardar(factura, destino, reemplazar);
+                guardar(factura, destino, reemplazar, vista);
                 return null;
             }
 
@@ -88,11 +94,16 @@ final class ExportarFactura {
         }.execute();
     }
 
-    private static void guardar(Datos factura, Path destino, boolean reemplazar) throws IOException {
+    private static void guardar(Datos factura, Path destino, boolean reemplazar, VistaPrevia vista) throws IOException {
         Path temporal = Files.createTempFile(destino.getParent(), "factura-", ".tmp");
         try {
             try (OutputStream salida = Files.newOutputStream(temporal)) {
-                FacturaPDF.generar(factura, salida);
+                LocalDate fecha = FacturaPDF.fechaDescarga();
+                if (vista != null && fecha.equals(vista.fecha())) {
+                    salida.write(vista.pdf());
+                } else {
+                    FacturaPDF.generar(factura, salida, fecha);
+                }
             }
             if (reemplazar) {
                 Files.move(temporal, destino, StandardCopyOption.REPLACE_EXISTING);

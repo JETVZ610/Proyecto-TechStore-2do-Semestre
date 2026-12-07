@@ -5,11 +5,14 @@ import bitybyte.DAO.ClienteOnlineDAO;
 import bitybyte.modelo.personas.Ciudad;
 import bitybyte.modelo.personas.Persona;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.componentes.BotonDegradado;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import java.awt.*;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -21,27 +24,39 @@ public class DialogoRegistroClienteOnline extends JDialog {
     private final JTextField txtCorreo = new JTextField(25);
     private final JPasswordField txtContrasena = new JPasswordField(25);
     private final JPasswordField txtConfirmacion = new JPasswordField(25);
-    private final JButton btnContinuar = new JButton("Continuar");
-    private final JButton btnVolver = new JButton("Volver");
-    private final JButton btnCrear = new JButton("Crear cuenta");
-    private final JButton btnCancelar = new JButton("Cancelar");
+    private final JButton btnContinuar = new BotonDegradado("Continuar", true, 20);
+    private final JButton btnVolver = new BotonDegradado("Volver", false, 18);
+    private final JButton btnCrear = new BotonDegradado("Crear Cuenta", true, 18);
+    private final JButton btnCancelar = new BotonDegradado("Cancelar", false, 18);
+    private final boolean oscuro = Tema.leerModoOscuro();
+    private final Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
     private final JLabel lblMensaje = new JLabel(" ");
+    private final JTextArea instrucciones = new JTextArea();
     private final CardLayout tarjetas = new CardLayout();
-    private final JPanel contenido = new JPanel(tarjetas);
-    private final JPanel registro = new JPanel(new BorderLayout());
+    private final JPanel contenido = new JPanel(tarjetas) {
+        @Override public Dimension getPreferredSize() {
+            for (Component paso : getComponents()) {
+                if (paso.isVisible()) {
+                    return paso.getPreferredSize();
+                }
+            }
+            return super.getPreferredSize();
+        }
+    };
+    private final JPanel registro = new JPanel(new BorderLayout(0, 8));
     private FormularioPersona formulario;
     private boolean datosVerificados;
+    private boolean datosRegistrados;
     private String correoRegistrado;
 
-    private record Verificacion(boolean requiereDatos, List<Ciudad> ciudades) {}
+    private record Verificacion(Persona persona, List<Ciudad> ciudades) {}
 
     public DialogoRegistroClienteOnline(Window ventana) {
         super(ventana, "Crear cuenta de cliente online", ModalityType.APPLICATION_MODAL);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setResizable(false);
         inicializarComponentes();
         mostrarIdentificacion();
-        pack();
-        setLocationRelativeTo(ventana);
     }
 
     public String abrir() {
@@ -50,28 +65,69 @@ public class DialogoRegistroClienteOnline extends JDialog {
     }
 
     private void inicializarComponentes() {
-        JPanel identidad = new JPanel(new GridLayout(0, 2, 10, 8));
-        identidad.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-        agregarCampo(identidad, "Cédula", txtCedula);
-        agregarCampo(identidad, "Correo electrónico", txtCorreo);
+        JPanel identidad = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 17px", "[grow,fill]"));
+        identidad.setOpaque(false);
+        identidad.add(crearCampoIdentidad("Cédula de identidad", txtCedula), "w 390px!");
+        identidad.add(crearCampoIdentidad("Correo electrónico", txtCorreo), "w 390px!");
+        contenido.setOpaque(false);
+        registro.setOpaque(false);
         contenido.add(identidad, "identificacion");
         contenido.add(registro, "registro");
 
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        Tema.aplicarBotonPrincipal(btnContinuar);
-        Tema.aplicarBotonPrincipal(btnCrear);
-        acciones.add(btnCancelar);
-        acciones.add(btnVolver);
-        acciones.add(btnContinuar);
-        acciones.add(btnCrear);
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        acciones.setOpaque(false);
+        colocarAccion(acciones, btnCancelar, 145);
+        colocarAccion(acciones, btnVolver, 145);
+        colocarAccion(acciones, btnContinuar, 200);
+        colocarAccion(acciones, btnCrear, 185);
 
-        JPanel pie = new JPanel(new BorderLayout());
-        lblMensaje.setBorder(BorderFactory.createEmptyBorder(4, 16, 0, 16));
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
+        JPanel pie = new JPanel(new BorderLayout(0, 5));
+        pie.setOpaque(false);
+        lblMensaje.setFont(Tema.fuenteInter(14));
         pie.add(lblMensaje, BorderLayout.NORTH);
         pie.add(acciones, BorderLayout.SOUTH);
-        add(contenido, BorderLayout.CENTER);
-        add(pie, BorderLayout.SOUTH);
+
+        JPanel pagina = new JPanel(new MigLayout("insets 20px 24px 15px, fillx, wrap 1, gapy 10px",
+                "[548px:pref,grow,fill]")) {
+            @Override protected void paintComponent(Graphics g) {
+                Graphics2D dibujo = (Graphics2D) g.create();
+                try {
+                    dibujo.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    dibujo.setColor(new Color(0, 0, 0, 35));
+                    dibujo.fillRoundRect(3, 4, getWidth() - 4, getHeight() - 4, 22, 22);
+                    dibujo.setColor(paleta.fondo());
+                    dibujo.fillRoundRect(0, 0, getWidth() - 4, getHeight() - 5, 22, 22);
+                } finally {
+                    dibujo.dispose();
+                }
+            }
+        };
+        pagina.setOpaque(false);
+        JLabel titulo = etiqueta("Registrate en Bit&Byte!", 40);
+        titulo.setFont(Tema.fuenteTechnoma(40));
+        pagina.add(titulo);
+        instrucciones.setFont(Tema.fuenteInter(16));
+        instrucciones.setForeground(paleta.textoSecundario());
+        instrucciones.setEditable(false);
+        instrucciones.setFocusable(false);
+        instrucciones.setOpaque(false);
+        instrucciones.setBorder(BorderFactory.createEmptyBorder());
+        instrucciones.setMargin(new Insets(0, 0, 0, 0));
+        instrucciones.setLineWrap(true);
+        instrucciones.setWrapStyleWord(true);
+        instrucciones.setColumns(50);
+        pagina.add(instrucciones, "w 0:pref, gapbottom 3px");
+        pagina.add(contenido);
+        pagina.add(pie);
+
+        JPanel fondo = new JPanel(new BorderLayout());
+        fondo.setBackground(Color.decode(oscuro ? "#0A101D" : "#EFF2F6"));
+        fondo.setBorder(BorderFactory.createEmptyBorder(8, 8, 9, 9));
+        fondo.add(pagina);
+        JScrollPane scroll = new JScrollPane(fondo);
+        scroll.setBorder(null);
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        setContentPane(scroll);
 
         btnContinuar.addActionListener(e -> verificarIdentidad());
         btnVolver.addActionListener(e -> mostrarIdentificacion());
@@ -79,14 +135,22 @@ public class DialogoRegistroClienteOnline extends JDialog {
         btnCancelar.addActionListener(e -> dispose());
     }
 
+    private static void colocarAccion(JPanel acciones, JButton boton, int ancho) {
+        boton.setPreferredSize(new Dimension(ancho, 54));
+        acciones.add(boton);
+    }
+
     private void mostrarIdentificacion() {
         datosVerificados = false;
+        datosRegistrados = false;
         formulario = null;
         registro.removeAll();
         limpiarContrasenas();
         tarjetas.show(contenido, "identificacion");
+        instrucciones.setRows(1);
+        instrucciones.setText("Ingresa la cédula y correo electrónico para continuar.");
+        mostrarMensaje(" ", Tema.TEXTO_SECUNDARIO);
         actualizarPaso();
-        mostrarMensaje("Ingresa la cédula y el correo para continuar.", Tema.TEXTO_SECUNDARIO);
         txtCedula.requestFocusInWindow();
     }
 
@@ -94,49 +158,79 @@ public class DialogoRegistroClienteOnline extends JDialog {
         String cedula = txtCedula.getText().trim();
         String correo = txtCorreo.getText().trim();
         ejecutar(() -> {
-            boolean requiereDatos = clienteDAO.requiereDatosParaRegistro(cedula, correo);
-            List<Ciudad> ciudades = requiereDatos ? new CiudadDAO().listar() : List.of();
-            if (requiereDatos && ciudades.isEmpty()) {
+            Persona persona = clienteDAO.consultarPersonaParaRegistro(cedula, correo);
+            List<Ciudad> ciudades = persona == null ? new CiudadDAO().listar() : List.of(persona.getDireccion().getCiudad());
+            if (ciudades.isEmpty()) {
                 throw new IllegalStateException("No hay ciudades registradas para la dirección principal.");
             }
-            return new Verificacion(requiereDatos, ciudades);
+            return new Verificacion(persona, ciudades);
         }, resultado -> mostrarRegistro(cedula, correo, resultado), "Comprobando los datos...",
                 "No fue posible comprobar los datos. Intenta nuevamente.");
     }
 
     private void mostrarRegistro(String cedula, String correo, Verificacion resultado) {
-        if (resultado.requiereDatos()) {
-            formulario = new FormularioPersona(cedula, correo, resultado.ciudades());
-            JScrollPane scroll = new JScrollPane(formulario);
-            scroll.setBorder(BorderFactory.createEmptyBorder());
-            scroll.setPreferredSize(new Dimension(480, 300));
-            registro.add(scroll, BorderLayout.CENTER);
-        } else {
-            JLabel identidad = new JLabel("Se usarán los datos personales ya registrados.");
-            identidad.setBorder(BorderFactory.createEmptyBorder(16, 16, 8, 16));
-            registro.add(identidad, BorderLayout.CENTER);
+        Persona persona = resultado.persona();
+        datosRegistrados = persona != null;
+        formulario = new FormularioPersona(cedula, correo, resultado.ciudades(), true);
+        if (datosRegistrados) {
+            formulario.cargar(persona);
+            formulario.habilitarCampos(false);
         }
-
-        JPanel claves = new JPanel(new GridLayout(0, 2, 10, 8));
-        claves.setBorder(BorderFactory.createEmptyBorder(12, 16, 8, 16));
-        agregarCampo(claves, "Contraseña online", txtContrasena);
-        agregarCampo(claves, "Confirmar contraseña", txtConfirmacion);
-        registro.add(claves, BorderLayout.SOUTH);
+        formulario.aplicarTemaPerfil(oscuro, paleta.fondo());
+        prepararCampo(txtContrasena, false);
+        prepararCampo(txtConfirmacion, false);
+        formulario.agregarClavesRegistro(
+                etiqueta("Define la contraseña para tu acceso como Cliente Online", 14),
+                txtContrasena, txtConfirmacion);
+        registro.add(formulario, BorderLayout.CENTER);
 
         datosVerificados = true;
+        instrucciones.setRows(datosRegistrados ? 2 : 1);
+        instrucciones.setText(datosRegistrados
+                ? "Tu cédula ya se encuentra registrada, completa los demás campos para confirmar la creación de tu cuenta online"
+                : "Llena los campos para crear tu cuenta");
         tarjetas.show(contenido, "registro");
+        mostrarMensaje(" ", Tema.TEXTO_SECUNDARIO);
         actualizarPaso();
-        mostrarMensaje("Define la contraseña para el acceso de cliente online.", Tema.TEXTO_SECUNDARIO);
-        if (formulario == null) {
+        if (datosRegistrados) {
             txtContrasena.requestFocusInWindow();
         }
     }
 
-    private void agregarCampo(JPanel panel, String etiqueta, JComponent campo) {
-        JLabel label = new JLabel(etiqueta);
+    private JPanel crearCampoIdentidad(String texto, JTextField campo) {
+        JPanel panel = new JPanel(new BorderLayout(0, 6));
+        panel.setOpaque(false);
+        JLabel label = etiqueta(texto, 18);
         label.setLabelFor(campo);
-        panel.add(label);
-        panel.add(campo);
+        panel.add(label, BorderLayout.NORTH);
+        panel.add(campo, BorderLayout.CENTER);
+        prepararCampo(campo, true);
+        return panel;
+    }
+
+    private void prepararCampo(JTextField campo, boolean inicial) {
+        Color superficie = Color.decode(oscuro ? "#202E47" : "#FFFFFF");
+        Color borde = Color.decode(oscuro ? "#43536D" : "#C9CDD5");
+        campo.setFont(Tema.fuenteInter(15));
+        campo.setBackground(superficie);
+        campo.setForeground(paleta.texto());
+        campo.setCaretColor(paleta.texto());
+        campo.setDisabledTextColor(paleta.textoSecundario());
+        campo.setPreferredSize(new Dimension(220, inicial ? 44 : 32));
+        if (campo instanceof JPasswordField) {
+            campo.putClientProperty("FlatLaf.style", Map.of("arc", 8, "borderColor", borde,
+                    "focusedBackground", superficie, "disabledBackground", superficie, "showRevealButton", true));
+        } else {
+            campo.putClientProperty("FlatLaf.style", Map.of("arc", 8, "borderColor", borde,
+                    "focusedBackground", superficie, "disabledBackground", superficie));
+        }
+    }
+
+    private JLabel etiqueta(String texto, int tamano) {
+        JLabel etiqueta = new JLabel(texto);
+        etiqueta.setFont(Tema.fuenteInter(tamano));
+        etiqueta.setForeground(paleta.texto());
+        return etiqueta;
     }
 
     private void actualizarPaso() {
@@ -145,12 +239,21 @@ public class DialogoRegistroClienteOnline extends JDialog {
         btnCrear.setVisible(datosVerificados);
         getRootPane().setDefaultButton(datosVerificados ? btnCrear : btnContinuar);
         pack();
+        GraphicsConfiguration pantalla = getGraphicsConfiguration();
+        Rectangle limites = pantalla.getBounds();
+        Insets bordes = Toolkit.getDefaultToolkit().getScreenInsets(pantalla);
+        setSize(Math.min(getWidth(), limites.width - bordes.left - bordes.right),
+                Math.min(getHeight(), limites.height - bordes.top - bordes.bottom));
+        setLocationRelativeTo(getOwner());
     }
 
     private void registrar() {
+        if (!datosVerificados || formulario == null) {
+            return;
+        }
         Persona datos;
         try {
-            datos = formulario == null ? null : formulario.obtenerDatos();
+            datos = datosRegistrados ? null : formulario.obtenerDatos();
         } catch (IllegalArgumentException e) {
             mostrarMensaje(e.getMessage(), Tema.ERROR);
             return;
@@ -158,13 +261,16 @@ public class DialogoRegistroClienteOnline extends JDialog {
 
         char[] contrasena = txtContrasena.getPassword();
         char[] confirmacion = txtConfirmacion.getPassword();
-        limpiarContrasenas();
-        if (!Arrays.equals(contrasena, confirmacion) || contrasena.length == 0 || contrasena.length > 255) {
+        String error = contrasena.length == 0 || contrasena.length > 255
+                ? "Ingresa una contraseña de 1 a 255 caracteres."
+                : !Arrays.equals(contrasena, confirmacion) ? "Las contraseñas no coinciden" : null;
+        if (error != null) {
             Arrays.fill(contrasena, '\0');
             Arrays.fill(confirmacion, '\0');
-            mostrarMensaje("Ingresa una contraseña de 1 a 255 caracteres y repítela para confirmar.", Tema.ERROR);
+            mostrarMensaje(error, Tema.ERROR);
             return;
         }
+        limpiarContrasenas();
 
         String cedula = txtCedula.getText().trim();
         String correo = txtCorreo.getText().trim();
@@ -221,12 +327,13 @@ public class DialogoRegistroClienteOnline extends JDialog {
             componente.setEnabled(!procesando);
         }
         if (formulario != null) {
-            formulario.habilitarCampos(!procesando);
+            formulario.habilitarCampos(!procesando && !datosRegistrados);
         }
     }
 
     private void mostrarMensaje(String mensaje, Color color) {
-        lblMensaje.setForeground(color);
+        lblMensaje.setForeground(Tema.ERROR.equals(color)
+                ? (oscuro ? Color.decode("#FFA7AD") : color) : paleta.textoSecundario());
         lblMensaje.setText(mensaje);
         lblMensaje.setToolTipText(mensaje);
     }

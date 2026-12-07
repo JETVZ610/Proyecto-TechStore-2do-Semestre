@@ -19,6 +19,12 @@ public class TasaIVADAO {
     public record PeriodoIVA(int id, BigDecimal porcentaje, LocalDate inicio, LocalDate fin) {}
     public record HistorialIVA(LocalDate hoy, List<PeriodoIVA> periodos) {}
 
+    public IVA consultarVigente() throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            return consultarIVA(con, fechaServidor(con).toLocalDate(), false);
+        }
+    }
+
     public HistorialIVA listarParaGestion(int idEmpleado) throws SQLException {
         try (Connection con = Conexion.obtenerConexion()) {
             empleadoDAO.verificarPermiso(con, idEmpleado, OperacionEmpleado.GESTIONAR_TASA_IVA);

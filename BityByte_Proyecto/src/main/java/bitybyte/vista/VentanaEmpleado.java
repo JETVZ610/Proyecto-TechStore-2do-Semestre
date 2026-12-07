@@ -16,6 +16,7 @@ import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BarraSuperior;
 import bitybyte.vista.componentes.MenuLateral;
 import bitybyte.vista.componentes.DialogoContrasena;
+import bitybyte.vista.componentes.PanelMarcaAcceso;
 
 import javax.swing.*;
 import java.awt.*;
@@ -66,6 +67,7 @@ public class VentanaEmpleado extends JFrame {
     private void configurarVentana() {
 
         setTitle("Bit&Byte | Empleados");
+        setIconImage(PanelMarcaAcceso.iconoVentana());
 
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 
@@ -76,8 +78,8 @@ public class VentanaEmpleado extends JFrame {
                 .getMaximumWindowBounds();
 
         setSize(
-                Math.min(1200, pantalla.width),
-                Math.min(760, pantalla.height)
+                Math.min(1190, pantalla.width),
+                Math.min(750, pantalla.height)
         );
 
         setLocationRelativeTo(null);

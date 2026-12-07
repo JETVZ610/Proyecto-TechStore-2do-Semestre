@@ -8,6 +8,7 @@ import bitybyte.sesion.Sesion;
 import bitybyte.sesion.Sesion.TipoAcceso;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.PanelMarcaAcceso;
+import bitybyte.vista.componentes.BotonVisual;
 import bitybyte.vista.paneles.DialogoRegistroClienteOnline;
 import bitybyte.vista.componentes.DialogoContrasena;
 import com.formdev.flatlaf.ui.FlatPasswordFieldUI;
@@ -30,9 +31,9 @@ public class VentanaLogin extends JFrame {
     private static final Color FONDO_OJO_HOVER = Color.decode("#E7E9EE");
     private static final Color FONDO_OJO_PRESIONADO = Color.decode("#D7DBE2");
 
-    private final JToggleButton btnCliente = new JToggleButton("Cliente");
-    private final JToggleButton btnEmpleado = new JToggleButton("Empleado");
-    private final JButton btnTema = new JButton();
+    private final JToggleButton btnCliente = new AccesoVisual("Cliente");
+    private final JToggleButton btnEmpleado = new AccesoVisual("Empleado");
+    private final JButton btnTema = new BotonVisual("");
     private final JLabel titulo = new JLabel();
     private final JLabel subtitulo = new JLabel("Acceso");
     private final JLabel lblCorreo = new JLabel("Correo electrónico");
@@ -46,8 +47,8 @@ public class VentanaLogin extends JFrame {
     private final JButton btnIngresar = new BotonIngresar();
 
     private final Consumer<Sesion> alAutenticar;
-    private final JButton btnCrearCuenta = new JButton("Crear cuenta");
-    private final JButton btnRecuperar = new JButton("Olvidé mi contraseña");
+    private final JButton btnCrearCuenta = new BotonVisual("Crear cuenta");
+    private final JButton btnRecuperar = new BotonVisual("Olvidé mi contraseña");
 
     private boolean oscuro = Tema.leerModoOscuro();
     private Tema.PaletaAcceso paleta;
@@ -266,7 +267,18 @@ public class VentanaLogin extends JFrame {
         panelAcceso.repaint();
     }
 
-    private class BotonIngresar extends JButton {
+    private static class AccesoVisual extends JToggleButton {
+        AccesoVisual(String texto) {
+            super(texto);
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            BotonVisual.pintarConEscala(this, g, super::paint);
+        }
+    }
+
+    private class BotonIngresar extends BotonVisual {
 
         private BotonIngresar() {
             super("Ingresar");
@@ -274,7 +286,7 @@ public class VentanaLogin extends JFrame {
 
         @Override
         protected void paintComponent(Graphics g) {
-            if (getWidth() > 0) {
+            if (getWidth() > 16 && getHeight() > 16) {
                 Graphics2D dibujo = (Graphics2D) g.create();
                 try {
                     Color inicio = paleta.inicioAccion();
@@ -289,8 +301,16 @@ public class VentanaLogin extends JFrame {
                         inicio = paleta.inicioAccionHover();
                         fin = paleta.finAccionHover();
                     }
-                    dibujo.setPaint(new GradientPaint(0, 0, inicio, getWidth(), 0, fin));
-                    dibujo.fillRect(0, 0, getWidth(), getHeight());
+                    int margen = 7;
+                    int ancho = getWidth() - 2 * margen;
+                    int alto = getHeight() - 2 * margen;
+                    dibujo.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    if (isEnabled() && getModel().isRollover()) {
+                        dibujo.setColor(new Color(0, 0, 0, 42));
+                        dibujo.fillRoundRect(margen + 2, margen + 2, ancho, alto, 14, 14);
+                    }
+                    dibujo.setPaint(new GradientPaint(margen, 0, inicio, margen + ancho, 0, fin));
+                    dibujo.fillRoundRect(margen, margen, ancho, alto, 14, 14);
                 } finally {
                     dibujo.dispose();
                 }

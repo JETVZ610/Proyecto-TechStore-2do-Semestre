@@ -17,9 +17,15 @@ class SelectorImagenProducto extends JPanel {
     private Seleccion seleccion;
     private boolean cargando;
     private boolean habilitado = true;
+    private final boolean soloPng;
 
     SelectorImagenProducto(String rutaActual) {
+        this(rutaActual, false);
+    }
+
+    SelectorImagenProducto(String rutaActual, boolean soloPng) {
         super(new BorderLayout(8, 0));
+        this.soloPng = soloPng;
         setOpaque(false);
 
         vistaPrevia.setPreferredSize(new Dimension(150, 100));
@@ -39,9 +45,10 @@ class SelectorImagenProducto extends JPanel {
 
     private void elegirImagen() {
         JFileChooser explorador = new JFileChooser();
-        explorador.setDialogTitle("Elegir imagen del producto");
+        explorador.setDialogTitle(soloPng ? "Elegir imagen de la categoría" : "Elegir imagen del producto");
         explorador.setAcceptAllFileFilterUsed(false);
-        explorador.setFileFilter(new FileNameExtensionFilter("Imágenes JPG, JPEG y PNG", "jpg", "jpeg", "png"));
+        explorador.setFileFilter(soloPng ? new FileNameExtensionFilter("Imágenes PNG", "png")
+                : new FileNameExtensionFilter("Imágenes JPG, JPEG y PNG", "jpg", "jpeg", "png"));
         if (explorador.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) {
             return;
         }
@@ -54,6 +61,9 @@ class SelectorImagenProducto extends JPanel {
         new SwingWorker<Seleccion, Void>() {
             @Override
             protected Seleccion doInBackground() throws IOException {
+                if (soloPng && !archivo.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".png")) {
+                    throw new IOException("Selecciona un PNG.");
+                }
                 return CargadorImagenes.seleccionar(archivo);
             }
 
@@ -81,8 +91,8 @@ class SelectorImagenProducto extends JPanel {
 
     private void mostrarError() {
         JOptionPane.showMessageDialog(this,
-                "No se pudo leer la imagen. Elige un JPG, JPEG o PNG válido.",
-                "Imagen del producto", JOptionPane.WARNING_MESSAGE);
+                soloPng ? "Elige un PNG válido." : "No se pudo leer la imagen. Elige un JPG, JPEG o PNG válido.",
+                "Imagen", JOptionPane.WARNING_MESSAGE);
     }
 
     private void mostrarVistaPrevia(ImageIcon imagen, String referencia) {

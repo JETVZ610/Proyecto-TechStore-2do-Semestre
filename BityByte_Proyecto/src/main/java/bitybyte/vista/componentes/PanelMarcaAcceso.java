@@ -18,7 +18,7 @@ public class PanelMarcaAcceso extends JPanel {
     private static final Color MAGENTA = Color.decode("#772A56");
     private static final Color ROSA = Color.decode("#E23889");
     private static final BufferedImage LOGO = cargarImagen("central-oscuro.png", 4);
-    private static final BufferedImage ICONO = cargarImagen("isotipo-oscuro.png", 16);
+    private static final BufferedImage ICONO = cargarImagen("isotipo-claro.png", 16);
 
     public PanelMarcaAcceso() {
         getAccessibleContext().setAccessibleName("Bit&Byte");

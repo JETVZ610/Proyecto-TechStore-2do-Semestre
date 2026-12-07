@@ -24,6 +24,8 @@ public final class CargadorImagenes {
     private static final String PREFIJO = "imagenes/";
     private static final Pattern NOMBRE_IMPORTADO = Pattern.compile(
             "imagenes/producto-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.(jpg|png)");
+    private static final Pattern CATEGORIA_IMPORTADA = Pattern.compile(
+            "imagenes/categoria-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\\.png");
     private static final Path DIRECTORIO = localizarDirectorio();
 
     private CargadorImagenes() {
@@ -86,13 +88,24 @@ public final class CargadorImagenes {
     }
 
     public static String importar(Seleccion seleccion) throws IOException {
+        return importar(seleccion, "producto-");
+    }
+
+    public static String importarCategoria(Seleccion seleccion) throws IOException {
+        if (!"png".equals(seleccion.extension)) {
+            throw new IOException("La imagen de una categoría debe ser PNG.");
+        }
+        return importar(seleccion, "categoria-");
+    }
+
+    private static String importar(Seleccion seleccion, String prefijo) throws IOException {
         if (DIRECTORIO == null) {
             throw new IOException("No se encontró el proyecto Maven para guardar la imagen.");
         }
         Files.createDirectories(DIRECTORIO);
 
         while (true) {
-            String nombre = "producto-" + UUID.randomUUID() + "." + seleccion.extension;
+            String nombre = prefijo + UUID.randomUUID() + "." + seleccion.extension;
             Path destino = DIRECTORIO.resolve(nombre);
             try {
                 Files.createFile(destino);
@@ -121,6 +134,17 @@ public final class CargadorImagenes {
     public static void retirarImportada(String ruta) throws IOException {
         if (DIRECTORIO != null && esImportada(ruta)) {
             Files.deleteIfExists(DIRECTORIO.resolve(normalizarRuta(ruta).substring(PREFIJO.length())));
+        }
+    }
+
+    public static void retirarCategoriaImportada(String ruta) {
+        String recurso = normalizarRuta(ruta);
+        if (DIRECTORIO != null && CATEGORIA_IMPORTADA.matcher(recurso).matches()) {
+            try {
+                Files.deleteIfExists(DIRECTORIO.resolve(recurso.substring(PREFIJO.length())));
+            } catch (IOException e) {
+                System.err.println("No se pudo retirar una imagen de categoría reemplazada: " + recurso);
+            }
         }
     }
 
