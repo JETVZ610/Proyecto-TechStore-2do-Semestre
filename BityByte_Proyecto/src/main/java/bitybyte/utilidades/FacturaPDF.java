@@ -62,10 +62,6 @@ public final class FacturaPDF {
         return LocalDate.now(ZoneId.of("America/Guayaquil"));
     }
 
-    public static void generar(Datos datos, OutputStream destino) throws IOException {
-        generar(datos, destino, fechaDescarga());
-    }
-
     public static void generar(Datos datos, OutputStream destino, LocalDate descarga) throws IOException {
         try (PDDocument documento = new PDDocument()) {
             documento.getDocumentInformation().setTitle("Bit&Byte - Factura " + datos.comprobante().factura());

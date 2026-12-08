@@ -72,7 +72,7 @@ class PanelEdicionProducto extends JPanel {
         }
         this.alCancelar = alCancelar;
         this.alGuardar = alGuardar;
-        selectorImagen = new SelectorImagenProducto(producto.getImagenProducto(), false, true);
+        selectorImagen = new SelectorImagenProducto(producto.getImagenProducto(), false);
         inicializarFormulario();
         aplicarTema(oscuro);
     }

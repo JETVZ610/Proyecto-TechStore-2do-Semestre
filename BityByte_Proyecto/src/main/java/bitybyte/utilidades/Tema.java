@@ -30,7 +30,6 @@ public final class Tema {
     // Colores principales
     public static final Color PRINCIPAL = Color.decode("#1A1F4F");
     public static final Color MARINO_OSCURO = Color.decode("#11163A");
-    public static final Color ROSA = Color.decode("#C81F7A");
     public static final Color CELESTE = Color.decode("#27B4D1");
 
     // Fondos y superficies
@@ -42,7 +41,6 @@ public final class Tema {
     // Textos
     public static final Color TEXTO_PRINCIPAL = PRINCIPAL;
     public static final Color TEXTO_SECUNDARIO = Color.decode("#526078");
-    public static final Color TEXTO_SOBRE_OSCURO = Color.decode("#8E97B3");
 
     // Estados
     public static final Color EXITO = Color.decode("#16A34A");
@@ -51,8 +49,6 @@ public final class Tema {
 
     // Colores de interacción
     public static final Color HOVER_PRINCIPAL = Color.decode("#232A63");
-    public static final Color HOVER_ROSA = Color.decode("#D92B88");
-    public static final Color HOVER_CELESTE = Color.decode("#33C0DD");
 
     // Tipografías
     public static final int TAMANO_TITULO_TIENDA = 48;

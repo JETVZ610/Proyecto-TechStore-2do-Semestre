@@ -4,7 +4,7 @@ import bitybyte.interfaces.Desactivable;
 
 public class Categoria implements Desactivable {
     private final int idCategoria;
-    private String nombre;
+    private final String nombre;
     private boolean activo;
     private final String imagen;
 
@@ -25,12 +25,7 @@ public class Categoria implements Desactivable {
     public String getNombre(){return nombre;}
     public String getImagen(){return imagen;}
 
-    public void actualizarNombre(String nombre){
-        validarNombre(nombre);
-        this.nombre = nombre;
-    }
-
-    private void validarNombre(String nombre) {
+    public static void validarNombre(String nombre) {
         if (nombre == null || nombre.isBlank()) {
             throw new IllegalArgumentException(
                     "El nombre de la categoría no puede estar vacío.");}

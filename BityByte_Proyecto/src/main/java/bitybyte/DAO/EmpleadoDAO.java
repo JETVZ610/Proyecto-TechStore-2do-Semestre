@@ -43,44 +43,8 @@ public class EmpleadoDAO {
         return buscarUno(con, sql, idPersona);
     }
 
-    public Empleado buscarPorCodigo(String codEmpleado) throws SQLException {
-
-        validarCodigo(codEmpleado);
-
-        try (Connection con = Conexion.obtenerConexion()) {
-
-            return buscarUno(
-                    con,
-                    SELECT_BASE + " WHERE Cod_Empleado = ?",
-                    codEmpleado
-            );
-        }
-    }
-
-    public Empleado buscarPorCedula(String cedula) throws SQLException {
-
-        try (Connection con = Conexion.obtenerConexion()) {
-
-            Persona persona = personaDAO.buscarPorCedula(
-                    con, cedula
-            );
-
-            if (persona == null) {
-                return null;
-            }
-
-            return buscarPorId(
-                    con, persona.getIdPersona(), false
-            );
-        }
-    }
-
     public List<Empleado> listar() throws SQLException {
-        return ejecutarListado(false);
-    }
-
-    public List<Empleado> listarActivos() throws SQLException {
-        return ejecutarListado(true);
+        return ejecutarListado();
     }
 
     public List<Empleado> listarParaGestion(int idResponsable) throws SQLException {
@@ -131,7 +95,7 @@ public class EmpleadoDAO {
             int idResponsable) throws SQLException {
 
         validarCodigo(codEmpleado);
-        validarContrasena(contrasena);
+        SeguridadContrasenas.validarFormato(contrasena);
         String hash = SeguridadContrasenas.generarHash(contrasena);
 
         return ejecutarTransaccion(con -> {
@@ -337,7 +301,7 @@ public class EmpleadoDAO {
                                      String nueva,
                                      String confirmacion) throws SQLException {
 
-        validarContrasena(nueva);
+        SeguridadContrasenas.validarFormato(nueva);
 
         if (!nueva.equals(confirmacion)) {
             return false;
@@ -366,7 +330,7 @@ public class EmpleadoDAO {
                                        String nueva,
                                        String confirmacion) throws SQLException {
 
-        validarContrasena(nueva);
+        SeguridadContrasenas.validarFormato(nueva);
 
         if (correo == null || correo.isBlank()
                 || !nueva.equals(confirmacion)) {
@@ -560,14 +524,12 @@ public class EmpleadoDAO {
         );
     }
 
-    private List<Empleado> ejecutarListado(boolean soloActivos) throws SQLException {
+    private List<Empleado> ejecutarListado() throws SQLException {
 
         List<Empleado> empleados = new ArrayList<>();
         List<Integer> identificadores = new ArrayList<>();
 
-        String sql = "SELECT ID_Persona FROM EMPLEADO"
-                + (soloActivos ? " WHERE Activo = 1" : "")
-                + " ORDER BY Cod_Empleado";
+        String sql = "SELECT ID_Persona FROM EMPLEADO ORDER BY Cod_Empleado";
 
         try (Connection con = Conexion.obtenerConexion()) {
 
@@ -589,8 +551,7 @@ public class EmpleadoDAO {
                         con, id, false
                 );
 
-                if (empleado != null
-                        && (!soloActivos || empleado.estaActivo())) {
+                if (empleado != null) {
 
                     empleados.add(empleado);
                 }
@@ -654,14 +615,4 @@ public class EmpleadoDAO {
         }
     }
 
-    private void validarContrasena(String contrasena) {
-
-        if (contrasena == null || contrasena.isBlank()
-                || contrasena.length() > 255) {
-
-            throw new IllegalArgumentException(
-                    "La contraseña debe contener entre 1 "
-                            + "y 255 caracteres.");
-        }
-    }
 }

@@ -50,14 +50,6 @@ public class ProductoDAO {
     private static final String ORDEN =
             " ORDER BY p.Nombre_Producto, p.ID_Producto";
 
-    public Producto buscarPorId(int idProducto) throws SQLException {
-
-        try (Connection con = Conexion.obtenerConexion()) {
-
-            return buscarPorId(con, idProducto, false);
-        }
-    }
-
     Producto buscarPorId(Connection con, int idProducto, boolean bloquear) throws SQLException {
 
         String sql = CONSULTA_PRODUCTOS.formatted(bloquear ? "WITH (UPDLOCK, HOLDLOCK)" : "")
@@ -85,26 +77,6 @@ public class ProductoDAO {
     public List<Producto> listarActivos() throws SQLException {
         return ejecutarListado(SELECT_BASE
                 + " WHERE p.Estado_Producto = 'Activo'"
-                + ORDEN);
-    }
-
-    public List<Producto> listarPendientes() throws SQLException {
-        return ejecutarListado(SELECT_BASE
-                + " WHERE p.Estado_Producto = 'Pendiente'"
-                + ORDEN);
-    }
-
-    public List<Producto> listarDescontinuados() throws SQLException {
-        return ejecutarListado(SELECT_BASE
-                + " WHERE p.Estado_Producto = 'Descontinuado'"
-                + ORDEN);
-    }
-
-    public List<Producto> listarStockBajo() throws SQLException {
-
-        return ejecutarListado(SELECT_BASE
-                + " WHERE p.Estado_Producto = 'Activo'"
-                + " AND p.Stock <= p.Stock_Minimo"
                 + ORDEN);
     }
 

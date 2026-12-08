@@ -28,18 +28,6 @@ public class ProveedorDAO {
     private static final String ORDEN =
             "ORDER BY p.Razon_Social, p.RUC, t.Telefono";
 
-    public Proveedor buscarPorRuc(String ruc) throws SQLException {
-
-        validarRuc(ruc);
-
-        String sql = SELECT_BASE
-                + "WHERE p.RUC = ? " + ORDEN;
-
-        List<Proveedor> proveedores = ejecutarListado(sql, ruc);
-
-        return proveedores.isEmpty() ? null : proveedores.get(0);
-    }
-
     public List<Proveedor> listar(int idResponsable) throws SQLException {
 
         try (Connection con = Conexion.obtenerConexion()) {

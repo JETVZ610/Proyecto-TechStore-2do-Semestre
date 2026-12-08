@@ -17,14 +17,6 @@ public class RolEmpleadoDAO {
             "SELECT ID_Rol, Nombre_Rol, Descripcion "
                     + "FROM ROL_EMPLEADO";
 
-    public RolEmpleado buscarPorId(int idRol) throws SQLException {
-
-        try (Connection con = Conexion.obtenerConexion()) {
-
-            return buscarPorId(con, idRol);
-        }
-    }
-
     RolEmpleado buscarPorId(Connection con, int idRol) throws SQLException {
         if (idRol <= 0) {
 
@@ -35,27 +27,6 @@ public class RolEmpleadoDAO {
         try (PreparedStatement ps = con.prepareStatement(sql)) {
 
             ps.setInt(1, idRol);
-
-            try (ResultSet rs = ps.executeQuery()) {
-
-                return rs.next() ? construirRol(rs) : null;
-            }
-        }
-    }
-
-    public RolEmpleado buscarPorNombre(String nombre) throws SQLException {
-
-        if (nombre == null || nombre.isBlank()
-                || nombre.length() > 80) {
-
-            throw new IllegalArgumentException("El nombre del rol debe contener entre 1 y 80 caracteres.");}
-
-        String sql = SELECT_BASE + " WHERE Nombre_Rol = ?";
-
-        try (Connection con = Conexion.obtenerConexion();
-             PreparedStatement ps = con.prepareStatement(sql)) {
-
-            ps.setNString(1, nombre);
 
             try (ResultSet rs = ps.executeQuery()) {
 

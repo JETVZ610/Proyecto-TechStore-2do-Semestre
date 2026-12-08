@@ -15,8 +15,7 @@ public class Persona {
     public Persona(int idPersona, String cedula, String nombres, String apellidos,
                    String correoElectronico, List<String> telefonos, Direccion direccion){
 
-        if (cedula == null || !cedula.matches("[0-9]{10}")) {
-            throw new IllegalArgumentException("La cédula debe contener 10 dígitos.");}
+        validarCedula(cedula);
         if(nombres == null || nombres.isBlank()){
             throw new IllegalArgumentException("Los nombres no pueden estar vacíos.");}
         if(apellidos == null || apellidos.isBlank()){
@@ -45,6 +44,12 @@ public class Persona {
         }
 
         this.direccion = direccion;
+    }
+
+    public static void validarCedula(String cedula) {
+        if (cedula == null || !cedula.matches("[0-9]{10}")) {
+            throw new IllegalArgumentException("La cédula debe contener 10 dígitos.");
+        }
     }
 
     public int getIdPersona(){return idPersona;}

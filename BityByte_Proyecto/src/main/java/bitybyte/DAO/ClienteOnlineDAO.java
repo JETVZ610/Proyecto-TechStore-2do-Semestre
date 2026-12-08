@@ -75,32 +75,9 @@ public class ClienteOnlineDAO {
         );
     }
 
-    public ClienteOnline buscarPorCedula(String cedula) throws SQLException {
-
-        try (Connection con = Conexion.obtenerConexion()) {
-
-            Persona persona = personaDAO.buscarPorCedula(
-                    con, cedula
-            );
-
-            if (persona == null) {
-                return null;
-            }
-
-            return buscarPorId(
-                    con, persona.getIdPersona(), false
-            );
-        }
-    }
-
     public List<ClienteOnline> listar() throws SQLException {
 
-        return ejecutarListado(false);
-    }
-
-    public List<ClienteOnline> listarActivos() throws SQLException {
-
-        return ejecutarListado(true);
+        return ejecutarListado();
     }
 
     public ClienteOnline autenticar(String correo, String contrasena)
@@ -122,12 +99,8 @@ public class ClienteOnlineDAO {
         return cliente;
     }
 
-    public boolean requiereDatosParaRegistro(String cedula, String correo) throws SQLException {
-        return consultarPersonaParaRegistro(cedula, correo) == null;
-    }
-
     public Persona consultarPersonaParaRegistro(String cedula, String correo) throws SQLException {
-        validarCedula(cedula);
+        Persona.validarCedula(cedula);
         validarCorreo(correo);
 
         try (Connection con = Conexion.obtenerConexion()) {
@@ -169,9 +142,9 @@ public class ClienteOnlineDAO {
             String confirmacion)
             throws SQLException {
 
-        validarCedula(cedula);
+        Persona.validarCedula(cedula);
         validarCorreo(correo);
-        validarContrasena(contrasena);
+        SeguridadContrasenas.validarFormato(contrasena);
 
         if (!contrasena.equals(confirmacion)) {
             throw new IllegalArgumentException(
@@ -289,7 +262,7 @@ public class ClienteOnlineDAO {
             String confirmacion) throws SQLException {
 
         validarId(idPersona);
-        validarContrasena(nueva);
+        SeguridadContrasenas.validarFormato(nueva);
 
         if (!nueva.equals(confirmacion)) {
             return false;
@@ -319,9 +292,9 @@ public class ClienteOnlineDAO {
             String nueva,
             String confirmacion) throws SQLException {
 
-        validarCedula(cedula);
+        Persona.validarCedula(cedula);
         validarCorreo(correo);
-        validarContrasena(nueva);
+        SeguridadContrasenas.validarFormato(nueva);
 
         if (!nueva.equals(confirmacion)) {
             return false;
@@ -410,14 +383,12 @@ public class ClienteOnlineDAO {
         }
     }
 
-    private List<ClienteOnline> ejecutarListado(boolean soloActivos) throws SQLException {
+    private List<ClienteOnline> ejecutarListado() throws SQLException {
 
         List<ClienteOnline> clientes = new ArrayList<>();
         List<Integer> identificadores = new ArrayList<>();
 
-        String sql = "SELECT ID_Persona FROM CLIENTE_ONLINE"
-                + (soloActivos ? " WHERE Activo = 1" : "")
-                + " ORDER BY ID_Persona";
+        String sql = "SELECT ID_Persona FROM CLIENTE_ONLINE ORDER BY ID_Persona";
 
         try (Connection con = Conexion.obtenerConexion()) {
 
@@ -439,8 +410,7 @@ public class ClienteOnlineDAO {
                         con, id, false
                 );
 
-                if (cliente != null
-                        && (!soloActivos || cliente.estaActivo())) {
+                if (cliente != null) {
 
                     clientes.add(cliente);
                 }
@@ -496,15 +466,6 @@ public class ClienteOnlineDAO {
         }
     }
 
-    private void validarCedula(String cedula) {
-
-        if (cedula == null || !cedula.matches("[0-9]{10}")) {
-
-            throw new IllegalArgumentException(
-                    "La cédula debe contener 10 dígitos.");
-        }
-    }
-
     private void validarCorreo(String correo) {
 
         if (correo == null || correo.isBlank()
@@ -516,11 +477,4 @@ public class ClienteOnlineDAO {
         }
     }
 
-    private void validarContrasena(String contrasena) {
-
-        if (contrasena == null || contrasena.isBlank()
-                || contrasena.length() > 255) {
-
-            throw new IllegalArgumentException("La contraseña debe contener entre 1 " + "y 255 caracteres.");}
-    }
 }

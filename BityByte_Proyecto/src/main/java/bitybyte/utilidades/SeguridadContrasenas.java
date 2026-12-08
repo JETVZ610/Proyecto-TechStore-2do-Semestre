@@ -14,6 +14,12 @@ public final class SeguridadContrasenas {
     private SeguridadContrasenas() {
     }
 
+    public static void validarFormato(String contrasena) {
+        if (contrasena == null || contrasena.isBlank() || contrasena.length() > 255) {
+            throw new IllegalArgumentException("La contraseña debe contener entre 1 y 255 caracteres.");
+        }
+    }
+
     public static String generarHash(String contrasena) {
 
         if (contrasena == null || contrasena.isBlank()) {

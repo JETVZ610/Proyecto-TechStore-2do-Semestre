@@ -5,7 +5,7 @@ import bitybyte.interfaces.Desactivable;
 public class Marca implements Desactivable {
 
     private final int idMarca;
-    private String nombre;
+    private final String nombre;
     private boolean activo;
 
     public Marca(int idMarca, String nombre, boolean activo) {
@@ -20,11 +20,6 @@ public class Marca implements Desactivable {
     public int getIdMarca() {return idMarca;}
     public String getNombre() {return nombre;}
 
-    public void actualizarNombre(String nombre) {
-        validarNombre(nombre);
-        this.nombre = nombre;
-    }
-
     @Override
     public boolean estaActivo() {return activo;}
 
@@ -34,7 +29,7 @@ public class Marca implements Desactivable {
     @Override
     public void desactivar() {this.activo = false;}
 
-    private void validarNombre(String nombre) {
+    public static void validarNombre(String nombre) {
         if (nombre == null || nombre.isBlank()) {
             throw new IllegalArgumentException(
                     "El nombre de la marca no puede estar vacío.");}

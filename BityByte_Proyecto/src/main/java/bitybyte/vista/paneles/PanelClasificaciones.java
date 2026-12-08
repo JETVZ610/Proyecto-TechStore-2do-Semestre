@@ -269,7 +269,7 @@ public class PanelClasificaciones extends JPanel {
         boolean categoria = tipo == Tipo.CATEGORIAS;
         JTextField campo = new JTextField(fila == null ? "" : fila.nombre(), 24);
         SelectorImagenProducto imagen = categoria
-                ? new SelectorImagenProducto(fila == null ? null : fila.imagen(), true, true) : null;
+                ? new SelectorImagenProducto(fila == null ? null : fila.imagen(), true) : null;
         String titulo = (fila == null ? "Agregar Nueva " : "Editar ") + (categoria ? "Categoria" : "Marca");
         JDialog dialogo = new JDialog(SwingUtilities.getWindowAncestor(this), titulo, Dialog.ModalityType.APPLICATION_MODAL);
         dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
