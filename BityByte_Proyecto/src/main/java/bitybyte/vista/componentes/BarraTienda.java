@@ -119,7 +119,7 @@ public class BarraTienda extends JPanel {
         panel.add(boton);
     }
 
-    private JButton icono(Icon imagen, String texto, Runnable accion) {
+    static JButton icono(Icon imagen, String texto, Runnable accion) {
         JButton boton = enlace("");
         boton.setIcon(imagen);
         boton.setToolTipText(texto);
@@ -130,7 +130,7 @@ public class BarraTienda extends JPanel {
         return boton;
     }
 
-    private JButton enlace(String texto) {
+    static JButton enlace(String texto) {
         JButton boton = new BotonVisual(texto);
         boton.setMargin(new Insets(5, 8, 5, 8));
         boton.setForeground(Color.WHITE);
@@ -141,6 +141,17 @@ public class BarraTienda extends JPanel {
 
     private void mostrarPerfil(JButton ancla, String nombre, Runnable perfil, Runnable compras,
                                Runnable contrasena, Runnable cerrarSesion, boolean oscuro, Runnable cambiarTema) {
+        mostrarPerfil(ancla, nombre, "Cliente",
+                new AccionPerfil("Mi perfil", perfil, "#28415C"),
+                new AccionPerfil("Mis compras", compras, "#28415C"),
+                new AccionPerfil(oscuro ? "Modo claro" : "Modo oscuro", cambiarTema, "#28415C"),
+                new AccionPerfil("Cerrar sesión", cerrarSesion, "#28415C"),
+                new AccionPerfil("Cambiar contraseña", contrasena, "#8A354A"));
+    }
+
+    record AccionPerfil(String texto, Runnable accion, String hover) {}
+
+    static void mostrarPerfil(JButton ancla, String nombre, String rol, AccionPerfil... acciones) {
         JPopupMenu menu = new JPopupMenu();
         menu.putClientProperty("Popup.dropShadowPainted", false);
         menu.setBorder(BorderFactory.createEmptyBorder());
@@ -152,19 +163,17 @@ public class BarraTienda extends JPanel {
         persona.setFont(Tema.fuenteInter(15).deriveFont(Font.BOLD));
         persona.setForeground(Color.WHITE);
         tarjeta.add(persona);
-        JLabel tipo = new JLabel("Cliente");
+        JLabel tipo = new JLabel(rol);
         tipo.setForeground(Color.decode("#CBD5E1"));
         tarjeta.add(tipo, "gapbottom 5");
-        agregarAccion(tarjeta, menu, "Mi perfil", perfil, "#28415C");
-        agregarAccion(tarjeta, menu, "Mis compras", compras, "#28415C");
-        agregarAccion(tarjeta, menu, oscuro ? "Modo claro" : "Modo oscuro", cambiarTema, "#28415C");
-        agregarAccion(tarjeta, menu, "Cerrar sesión", cerrarSesion, "#28415C");
-        agregarAccion(tarjeta, menu, "Cambiar contraseña", contrasena, "#8A354A");
+        for (AccionPerfil accion : acciones) {
+            agregarAccion(tarjeta, menu, accion.texto(), accion.accion(), accion.hover());
+        }
         menu.add(tarjeta);
         menu.show(ancla, ancla.getWidth() - menu.getPreferredSize().width, ancla.getHeight());
     }
 
-    private void agregarAccion(JPanel tarjeta, JPopupMenu menu, String texto, Runnable accion, String hover) {
+    private static void agregarAccion(JPanel tarjeta, JPopupMenu menu, String texto, Runnable accion, String hover) {
         JButton boton = new BotonVisual(texto);
         boton.setHorizontalAlignment(SwingConstants.LEFT);
         boton.putClientProperty("FlatLaf.style", "arc: 7; borderWidth: 0; background: #18243D;"
@@ -178,7 +187,7 @@ public class BarraTienda extends JPanel {
         tarjeta.add(boton);
     }
 
-    private record Icono(String tipo) implements Icon {
+    record Icono(String tipo) implements Icon {
         @Override public int getIconWidth() { return 28; }
         @Override public int getIconHeight() { return 28; }
 
@@ -203,6 +212,12 @@ public class BarraTienda extends JPanel {
                     dibujo.drawOval(1, 1, 26, 26);
                     dibujo.fillOval(10, 6, 8, 8);
                     dibujo.fillRoundRect(6, 15, 16, 8, 8, 8);
+                }
+                case "menu" -> {
+                    dibujo.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    for (int fila = 6; fila <= 22; fila += 8) {
+                        dibujo.drawLine(2, fila, 26, fila);
+                    }
                 }
             }
             dibujo.dispose();

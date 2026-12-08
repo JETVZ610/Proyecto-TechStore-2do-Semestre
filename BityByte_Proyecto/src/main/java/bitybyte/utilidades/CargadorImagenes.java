@@ -57,6 +57,10 @@ public final class CargadorImagenes {
     }
 
     public static Seleccion seleccionar(Path archivo) throws IOException {
+        return seleccionar(archivo, 140, 95);
+    }
+
+    public static Seleccion seleccionar(Path archivo, int ancho, int alto) throws IOException {
         String nombre = archivo.getFileName().toString();
         int punto = nombre.lastIndexOf('.');
         String extension = punto < 0 ? "" : nombre.substring(punto + 1).toLowerCase(Locale.ROOT);
@@ -79,7 +83,7 @@ public final class CargadorImagenes {
                     throw new IOException("El contenido de la imagen no coincide con su extensión.");
                 }
                 lector.setInput(entrada, true, true);
-                ImageIcon vistaPrevia = escalar(lector.read(0), 140, 95);
+                ImageIcon vistaPrevia = escalar(lector.read(0), ancho, alto);
                 return new Seleccion(nombre, formato.equals("jpeg") ? "jpg" : "png", contenido, vistaPrevia);
             } finally {
                 lector.dispose();

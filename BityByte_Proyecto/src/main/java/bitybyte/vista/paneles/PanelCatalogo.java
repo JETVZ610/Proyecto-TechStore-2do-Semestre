@@ -14,6 +14,8 @@ import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -23,7 +25,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
 
 public class PanelCatalogo extends JPanel {
-    private static final int TAMANO_PAGINA = 6;
+    private static final int FILAS_POR_PAGINA = 10;
     private final JPanel paginaCatalogo = new PaginaCatalogo();
     private final JLabel titulo = new JLabel();
     private final JLabel lblAviso = new JLabel(" ");
@@ -72,18 +74,8 @@ public class PanelCatalogo extends JPanel {
     private final JLabel lblResultados =
             new JLabel("Cargando productos...");
 
-    private final JPanel tarjetas = new JPanel(new GridLayout(0, 3, 12, 14)) {
-        @Override
-        public void doLayout() {
-            GridLayout distribucion = (GridLayout) getLayout();
-            int columnas = getWidth() < 780 ? 2 : 3;
-            if (distribucion.getColumns() != columnas) {
-                distribucion.setColumns(columnas);
-                revalidate();
-            }
-            super.doLayout();
-        }
-    };
+    private final GridLayout distribucionTarjetas = new GridLayout(0, 3, 12, 14);
+    private final JPanel tarjetas = new JPanel(distribucionTarjetas);
 
     private List<Producto> productos = List.of();
 
@@ -163,6 +155,11 @@ public class PanelCatalogo extends JPanel {
         cuadro.setOpaque(false);
         cuadro.setBorder(BorderFactory.createEmptyBorder(18, 18, 18, 18));
         tarjetas.setOpaque(false);
+        tarjetas.addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent e) {
+                ajustarColumnas();
+            }
+        });
         JPanel productosPagina = new JPanel(new BorderLayout());
         productosPagina.setOpaque(false);
         productosPagina.add(tarjetas, BorderLayout.NORTH);
@@ -497,12 +494,30 @@ public class PanelCatalogo extends JPanel {
         scroll.getVerticalScrollBar().setValue(0);
     }
 
+    private int productosPorPagina() {
+        return FILAS_POR_PAGINA * distribucionTarjetas.getColumns();
+    }
+
+    private void ajustarColumnas() {
+        if (tarjetas.getWidth() <= 0) {
+            return;
+        }
+        int columnas = tarjetas.getWidth() < 780 ? 2 : 3;
+        if (columnas != distribucionTarjetas.getColumns()) {
+            int primerProducto = pagina * productosPorPagina();
+            distribucionTarjetas.setColumns(columnas);
+            pagina = primerProducto / productosPorPagina();
+            mostrarPagina();
+        }
+    }
+
     private void mostrarPagina() {
-        int totalPaginas = Math.max(1, (filtrados.size() + TAMANO_PAGINA - 1) / TAMANO_PAGINA);
+        int tamanoPagina = productosPorPagina();
+        int totalPaginas = Math.max(1, (filtrados.size() + tamanoPagina - 1) / tamanoPagina);
         pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
         tarjetas.removeAll();
-        int inicio = pagina * TAMANO_PAGINA;
-        for (Producto producto : filtrados.subList(inicio, Math.min(inicio + TAMANO_PAGINA, filtrados.size()))) {
+        int inicio = pagina * tamanoPagina;
+        for (Producto producto : filtrados.subList(inicio, Math.min(inicio + tamanoPagina, filtrados.size()))) {
             tarjetas.add(new TarjetaProducto(producto, imagenes.get(producto.getIdProducto()), oscuro,
                     !agregando && !cargando, this::mostrarDetalle, p -> agregarAlCarrito(p, 1, null, true)));
         }

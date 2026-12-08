@@ -139,7 +139,7 @@ public class ProductoDAO {
                   AND m.ID_Marca = ? AND m.Activo = 1
                 """;
 
-        return guardarFicha(imagen, null, (con, ruta) -> {
+        return guardarFicha(imagen, null, false, (con, ruta) -> {
             empleadoDAO.verificarPermiso(con, idResponsable,
                     OperacionEmpleado.GESTIONAR_PRODUCTOS);
             empleadoDAO.verificarPermiso(con, idResponsable,
@@ -239,9 +239,28 @@ public class ProductoDAO {
     }
 
     public void actualizarDatos(Producto original, String nombre, String descripcion,
-                                Seleccion imagen, int idCategoria, int idMarca,
+                                Seleccion imagen, boolean quitarImagen, int idCategoria, int idMarca,
                                 BigDecimal precioVenta, Integer stockMinimo,
                                 boolean descontinuar, int idResponsable) throws SQLException, IOException {
+        actualizarFicha(original, nombre, descripcion, imagen, quitarImagen, idCategoria, idMarca,
+                precioVenta, stockMinimo, descontinuar, idResponsable, false);
+    }
+
+    public void actualizarPendiente(Producto original, String nombre, String descripcion, Seleccion imagen,
+                                     boolean quitarImagen, int idCategoria, int idMarca, int idResponsable)
+            throws SQLException, IOException {
+        if (original.getEstado() != EstadoProducto.PENDIENTE) {
+            throw new IllegalArgumentException("Solo se pueden editar productos pendientes desde Proveedores.");
+        }
+        actualizarFicha(original, nombre, descripcion, imagen, quitarImagen, idCategoria, idMarca,
+                null, null, false, idResponsable, true);
+    }
+
+    private void actualizarFicha(Producto original, String nombre, String descripcion,
+                                 Seleccion imagen, boolean quitarImagen, int idCategoria, int idMarca,
+                                 BigDecimal precioVenta, Integer stockMinimo,
+                                 boolean descontinuar, int idResponsable, boolean desdeProveedores)
+            throws SQLException, IOException {
 
         validarDatos(nombre, descripcion, idCategoria, idMarca);
 
@@ -271,13 +290,16 @@ public class ProductoDAO {
                   AND (m.Activo = 1 OR p.ID_Marca = m.ID_Marca)
                 """;
 
-        guardarFicha(imagen, original.getImagenProducto(), (con, ruta) -> {
+        guardarFicha(imagen, original.getImagenProducto(), quitarImagen, (con, ruta) -> {
             try (PreparedStatement ps = con.prepareStatement(sql)) {
                 empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_PRODUCTOS);
+                if (desdeProveedores) {
+                    empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_PROVEEDORES);
+                }
                 Producto actual = buscarPorId(con, original.getIdProducto(), true);
                 if (actual == null || !mismaFicha(original, actual)) {
                     throw new IllegalStateException(
-                            "La ficha cambió. Cierra la edición y actualiza el inventario.");
+                            "La ficha cambió. Cierra la edición y actualiza el listado.");
                 }
 
                 ps.setNString(1, nombre);
@@ -304,7 +326,7 @@ public class ProductoDAO {
         T guardar(Connection con, String ruta) throws SQLException;
     }
 
-    private <T> T guardarFicha(Seleccion imagen, String rutaAnterior, GuardadoFicha<T> guardado)
+    private <T> T guardarFicha(Seleccion imagen, String rutaAnterior, boolean quitarImagen, GuardadoFicha<T> guardado)
             throws SQLException, IOException {
         String nuevaRuta = null;
         boolean confirmacionIniciada = false;
@@ -315,7 +337,9 @@ public class ProductoDAO {
                 if (imagen != null) {
                     nuevaRuta = CargadorImagenes.importar(imagen);
                 }
-                resultado = guardado.guardar(con, nuevaRuta == null ? rutaAnterior : nuevaRuta);
+                // La columna admite una cadena vacía y el cargador la muestra como «Sin imagen».
+                String rutaFinal = nuevaRuta != null ? nuevaRuta : quitarImagen ? "" : rutaAnterior;
+                resultado = guardado.guardar(con, rutaFinal);
                 confirmacionIniciada = true;
                 con.commit();
             } catch (SQLException | IOException | RuntimeException e) {
@@ -334,7 +358,7 @@ public class ProductoDAO {
             throw e;
         }
 
-        if (nuevaRuta != null) {
+        if (nuevaRuta != null || quitarImagen) {
             retirarImagen(rutaAnterior, true);
         }
         return resultado;

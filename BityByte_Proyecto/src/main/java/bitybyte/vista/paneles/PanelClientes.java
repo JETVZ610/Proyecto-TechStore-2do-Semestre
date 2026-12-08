@@ -3,6 +3,7 @@ package bitybyte.vista.paneles;
 import bitybyte.DAO.CiudadDAO;
 import bitybyte.DAO.ClienteDAO;
 import bitybyte.DAO.ClienteDAO.Consulta;
+import bitybyte.DAO.EmpleadoDAO;
 import bitybyte.DAO.VentaLocalDAO;
 import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.enums.OperacionEmpleado;
@@ -12,11 +13,14 @@ import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.utilidades.FacturaPDF.Datos;
+import bitybyte.vista.componentes.BotonVisual;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.util.ArrayList;
 import java.util.List;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.Callable;
@@ -30,11 +34,18 @@ public class PanelClientes extends JPanel {
     private final ClienteDAO clienteDAO = new ClienteDAO();
     private final JTextField txtCedula = new JTextField(15);
     private final JButton btnBuscar = new JButton("Buscar por cédula");
+    private final JButton btnTodos = new BotonVisual("Ver todos");
     private final JButton btnRegistrar = new JButton("Registrar cliente");
     private final JButton btnVenta = new JButton("Nueva venta");
     private final JButton btnHistorial = new JButton("Historial de ventas");
     private final JTextArea ficha = new JTextArea();
     private final JLabel lblMensaje = new JLabel(" ");
+    private final DefaultTableModel modeloClientes = new DefaultTableModel(
+            new String[]{"Cédula", "Cliente", "Correo electrónico"}, 0) {
+        @Override public boolean isCellEditable(int fila, int columna) { return false; }
+    };
+    private final JTable tablaClientes = new JTable(modeloClientes);
+    private List<Persona> clientes = List.of();
     private Consulta consulta;
     private boolean ocupado;
     private boolean guardando;
@@ -53,7 +64,7 @@ public class PanelClientes extends JPanel {
     }
 
     private void inicializarComponentes() {
-        JLabel titulo = new JLabel("Clientes presenciales");
+        JLabel titulo = new JLabel("Clientes");
         titulo.setFont(Tema.FUENTE_TITULO);
         JPanel busqueda = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         busqueda.setOpaque(false);
@@ -62,6 +73,7 @@ public class PanelClientes extends JPanel {
         busqueda.add(cedula);
         busqueda.add(txtCedula);
         busqueda.add(btnBuscar);
+        busqueda.add(btnTodos);
         JPanel encabezado = new JPanel(new BorderLayout(0, 10));
         encabezado.setOpaque(false);
         encabezado.add(titulo, BorderLayout.NORTH);
@@ -75,7 +87,15 @@ public class PanelClientes extends JPanel {
         ficha.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
         JScrollPane scroll = new JScrollPane(ficha);
         scroll.setBorder(BorderFactory.createLineBorder(Tema.BORDE));
-        add(scroll, BorderLayout.CENTER);
+        tablaClientes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        tablaClientes.setRowHeight(29);
+        tablaClientes.setAutoCreateRowSorter(true);
+        JScrollPane listado = new JScrollPane(tablaClientes);
+        listado.setPreferredSize(new Dimension(480, 0));
+        JSplitPane cuerpo = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, listado, scroll);
+        cuerpo.setResizeWeight(.58);
+        cuerpo.setBorder(BorderFactory.createEmptyBorder());
+        add(cuerpo, BorderLayout.CENTER);
 
         JPanel pie = new JPanel(new BorderLayout(10, 0));
         pie.setOpaque(false);
@@ -91,10 +111,22 @@ public class PanelClientes extends JPanel {
         add(pie, BorderLayout.SOUTH);
 
         btnBuscar.addActionListener(e -> buscar());
+        btnTodos.addActionListener(e -> {
+            txtCedula.setText("");
+            cargar();
+        });
         txtCedula.addActionListener(e -> buscar());
         btnRegistrar.addActionListener(e -> registrar());
         btnVenta.addActionListener(e -> abrirVenta());
         btnHistorial.addActionListener(e -> abrirHistorial());
+        tablaClientes.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting() && !ocupado && tablaClientes.getSelectedRow() >= 0) {
+                Persona persona = clientes.get(tablaClientes.convertRowIndexToModel(tablaClientes.getSelectedRow()));
+                txtCedula.setText(persona.getCedula());
+                mostrarConsulta(new Consulta(persona, true));
+                mostrarMensaje("Cliente registrado.", Tema.TEXTO_SECUNDARIO);
+            }
+        });
         txtCedula.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(DocumentEvent e) { limpiarConsulta(); }
@@ -103,6 +135,31 @@ public class PanelClientes extends JPanel {
             @Override
             public void changedUpdate(DocumentEvent e) { limpiarConsulta(); }
         });
+    }
+
+    public void cargar() {
+        if (ocupado) {
+            return;
+        }
+        mostrarMensaje("Cargando clientes...", Tema.TEXTO_SECUNDARIO);
+        ejecutar(() -> {
+            new EmpleadoDAO().verificarPermiso(sesion.getIdPersona(), OperacionEmpleado.REGISTRAR_VENTA_LOCAL);
+            return clienteDAO.listar().stream().map(cliente -> cliente.getPersona()).toList();
+        }, lista -> {
+            clientes = lista;
+            tablaClientes.clearSelection();
+            modeloClientes.setRowCount(0);
+            for (Persona persona : clientes) {
+                modeloClientes.addRow(new Object[]{persona.getCedula(), persona.obtenerNombreCompleto(),
+                        persona.getCorreoElectronico()});
+            }
+            mostrarMensaje(clientes.size() + " clientes registrados.", Tema.TEXTO_SECUNDARIO);
+        }, mensaje -> {
+            clientes = List.of();
+            modeloClientes.setRowCount(0);
+            limpiarConsulta();
+            mostrarMensaje(mensaje, Tema.ERROR);
+        }, "No fue posible listar los clientes.", false);
     }
 
     private void abrirVenta() {
@@ -191,6 +248,7 @@ public class PanelClientes extends JPanel {
         }
 
         String cedula = txtCedula.getText().trim();
+        tablaClientes.clearSelection();
         limpiarConsulta();
         if (!cedula.matches("[0-9]{10}")) {
             mostrarMensaje("La cédula debe contener 10 dígitos.", Tema.ERROR);
@@ -315,6 +373,12 @@ public class PanelClientes extends JPanel {
                 cliente -> {
                     alCompletar.run();
                     mostrarConsulta(new Consulta(cliente.getPersona(), true));
+                    Persona persona = cliente.getPersona();
+                    var actualizados = new ArrayList<>(clientes);
+                    actualizados.add(persona);
+                    clientes = List.copyOf(actualizados);
+                    modeloClientes.addRow(new Object[]{persona.getCedula(), persona.obtenerNombreCompleto(),
+                            persona.getCorreoElectronico()});
                     mostrarMensaje("Cliente registrado.", Tema.EXITO);
                 }, alFallar, "No se pudo confirmar el registro. Vuelve a buscar la cédula antes de reintentar.", true);
     }
@@ -359,6 +423,8 @@ public class PanelClientes extends JPanel {
     private void actualizarControles() {
         txtCedula.setEnabled(!ocupado);
         btnBuscar.setEnabled(!ocupado);
+        btnTodos.setEnabled(!ocupado);
+        tablaClientes.setEnabled(!ocupado);
         btnRegistrar.setEnabled(!ocupado && consulta != null && !consulta.registradaComoCliente());
         boolean clienteRegistrado = !ocupado && consulta != null && consulta.registradaComoCliente();
         btnVenta.setEnabled(clienteRegistrado);

@@ -12,6 +12,9 @@ import bitybyte.modelo.inventario.Producto;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.CargadorImagenes.Seleccion;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.componentes.BotonDegradado;
+import bitybyte.vista.componentes.BotonVisual;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import java.awt.*;
@@ -20,7 +23,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 
-class DialogoEdicionProducto extends JDialog {
+class PanelEdicionProducto extends JPanel {
 
     private final Sesion sesion;
     private final Producto producto;
@@ -32,9 +35,16 @@ class DialogoEdicionProducto extends JDialog {
     private final JTextField txtPrecio = new JTextField();
     private final JTextField txtMinimo = new JTextField();
     private final JCheckBox chkDescontinuar = new JCheckBox("Descontinuar producto");
-    private final JButton btnGuardar = new JButton("Guardar cambios");
-    private final JButton btnCancelar = new JButton("Cancelar");
-    private boolean guardado;
+    private final JButton btnGuardar = new BotonDegradado("Guardar Cambios", true, 24);
+    private final JButton btnCancelar = new BotonDegradado("Cancelar", false, 24);
+    private final JButton btnVolver = new BotonVisual("← Volver a Inventario");
+    private final JPanel fondo = new FormularioDesplazable();
+    private final JPanel tarjeta = new PanelInventario.Superficie();
+    private final JScrollPane desplazamiento = new JScrollPane(fondo);
+    private final Runnable alCancelar;
+    private final Runnable alGuardar;
+    private final boolean desdeProveedores;
+    private boolean guardando;
 
     private record Opcion(int id, String nombre) {
         @Override
@@ -43,25 +53,31 @@ class DialogoEdicionProducto extends JDialog {
 
     private record Clasificaciones(List<Categoria> categorias, List<Marca> marcas) {}
 
-    DialogoEdicionProducto(Window ventana, Sesion sesion, Producto producto) {
-        super(ventana, "Editar producto #" + producto.getIdProducto(), ModalityType.APPLICATION_MODAL);
+    PanelEdicionProducto(Sesion sesion, Producto producto, boolean oscuro, Runnable alCancelar, Runnable alGuardar) {
+        this(sesion, producto, oscuro, false, alCancelar, alGuardar);
+    }
+
+    PanelEdicionProducto(Sesion sesion, Producto producto, boolean oscuro, boolean desdeProveedores,
+                         Runnable alCancelar, Runnable alGuardar) {
+        super(new BorderLayout());
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
             throw new IllegalArgumentException("Se requiere un empleado autorizado.");
         }
         this.sesion = sesion;
         this.producto = producto;
-        selectorImagen = new SelectorImagenProducto(producto.getImagenProducto());
-
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        this.desdeProveedores = desdeProveedores;
+        if (desdeProveedores && (producto.getEstado() != EstadoProducto.PENDIENTE
+                || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PROVEEDORES))) {
+            throw new IllegalArgumentException("Se requiere autorización y un producto pendiente.");
+        }
+        this.alCancelar = alCancelar;
+        this.alGuardar = alGuardar;
+        selectorImagen = new SelectorImagenProducto(producto.getImagenProducto(), false, true);
         inicializarFormulario();
-        pack();
-        setLocationRelativeTo(ventana);
+        aplicarTema(oscuro);
     }
 
     private void inicializarFormulario() {
-        JPanel campos = new JPanel(new GridBagLayout());
-        campos.setBorder(BorderFactory.createEmptyBorder(12, 16, 4, 16));
-
         txtNombre.setText(producto.getNombre());
         txtDescripcion.setText(producto.getDescripcionTecnica());
         txtDescripcion.setLineWrap(true);
@@ -75,49 +91,91 @@ class DialogoEdicionProducto extends JDialog {
         txtPrecio.setEditable(producto.estaActivo());
         txtMinimo.setEditable(producto.estaActivo());
 
-        agregarCampo(campos, "Nombre", txtNombre);
-        agregarCampo(campos, "Descripción técnica", new JScrollPane(txtDescripcion));
-        agregarCampo(campos, "Imagen", selectorImagen);
-        agregarCampo(campos, "Categoría", cmbCategoria);
-        agregarCampo(campos, "Marca", cmbMarca);
-        agregarCampo(campos, "Precio de venta", txtPrecio);
-        agregarCampo(campos, "Stock mínimo", txtMinimo);
-        agregarCampo(campos, "Stock actual", new JLabel(String.valueOf(producto.getStock())));
-        if (producto.getEstado() != EstadoProducto.DESCONTINUADO) {
-            JPanel estado = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-            estado.add(new JLabel(producto.estaActivo() ? "Activo" : "Pendiente"));
-            estado.add(chkDescontinuar);
-            agregarCampo(campos, "Estado", estado);
-        } else {
-            agregarCampo(campos, "Estado", new JLabel("Descontinuado"));
+        JPanel campos = new JPanel(new MigLayout("insets 0, fillx, wrap 2, gapx 28",
+                "[50%,grow,fill][50%,grow,fill]"));
+        campos.setOpaque(false);
+        JPanel izquierda = columna();
+        JPanel derecha = columna();
+        agregarCampo(izquierda, "Nombre del Producto", txtNombre);
+        agregarCampo(izquierda, "Categoría", cmbCategoria);
+        agregarCampo(izquierda, "Marca", cmbMarca);
+        if (!desdeProveedores) {
+            agregarCampo(izquierda, "Precio de venta", txtPrecio);
+            agregarCampo(izquierda, "Stock mínimo", txtMinimo);
+            chkDescontinuar.setOpaque(false);
+            if (producto.getEstado() != EstadoProducto.DESCONTINUADO) {
+                izquierda.add(chkDescontinuar, "gapbottom 6");
+            } else {
+                izquierda.add(new JLabel("Descontinuado"));
+            }
         }
+        agregarCampo(derecha, "Imagen", selectorImagen);
+        JScrollPane descripcion = new JScrollPane(txtDescripcion);
+        descripcion.setPreferredSize(new Dimension(100, 102));
+        agregarCampo(derecha, "Descripción Técnica", descripcion);
+        campos.add(izquierda, "aligny top");
+        campos.add(derecha, "aligny top");
 
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        Tema.aplicarBotonPrincipal(btnGuardar);
+        btnVolver.setContentAreaFilled(false);
+        btnVolver.setHorizontalAlignment(SwingConstants.LEFT);
+        btnVolver.setFont(Tema.fuenteInter(17));
+        btnVolver.addActionListener(e -> alCancelar.run());
+        JPanel acciones = new JPanel(new MigLayout("insets 0, align right, gap 14", "[grow,push][] []"));
+        acciones.setOpaque(false);
+        acciones.add(Box.createHorizontalGlue());
         btnGuardar.setEnabled(false);
         btnGuardar.addActionListener(e -> guardar());
-        btnCancelar.addActionListener(e -> dispose());
-        acciones.add(btnCancelar);
-        acciones.add(btnGuardar);
+        btnCancelar.addActionListener(e -> alCancelar.run());
+        acciones.add(btnCancelar, "w 170!, h 55!");
+        acciones.add(btnGuardar, "w 245!, h 55!");
 
-        add(campos, BorderLayout.CENTER);
-        add(acciones, BorderLayout.SOUTH);
+        tarjeta.setLayout(new BorderLayout(0, 15));
+        tarjeta.setBorder(BorderFactory.createEmptyBorder(13, 22, 20, 22));
+        JPanel volver = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        volver.setOpaque(false);
+        volver.add(btnVolver);
+        if (!desdeProveedores) {
+            tarjeta.add(volver, BorderLayout.NORTH);
+        }
+        tarjeta.add(campos, BorderLayout.CENTER);
+        tarjeta.add(acciones, BorderLayout.SOUTH);
+
+        JPanel pagina = new JPanel(new BorderLayout(0, 13));
+        pagina.setOpaque(false);
+        pagina.setBorder(BorderFactory.createEmptyBorder(20, 30, 22, 30));
+        pagina.add(PanelInventario.titulo(desdeProveedores ? "Editar Producto Ofrecido" : "Editar Producto", 28),
+                BorderLayout.NORTH);
+        pagina.add(tarjeta, BorderLayout.CENTER);
+        fondo.add(pagina, BorderLayout.NORTH);
+        desplazamiento.setBorder(BorderFactory.createEmptyBorder());
+        desplazamiento.getVerticalScrollBar().setUnitIncrement(22);
+        desplazamiento.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        add(desplazamiento);
+    }
+
+    private JPanel columna() {
+        JPanel columna = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 5", "[grow,fill]"));
+        columna.setOpaque(false);
+        return columna;
     }
 
     private void agregarCampo(JPanel panel, String etiqueta, JComponent campo) {
-        GridBagConstraints posicion = new GridBagConstraints();
-        posicion.gridy = panel.getComponentCount() / 2;
-        posicion.gridx = 0;
-        posicion.anchor = GridBagConstraints.WEST;
-        posicion.insets = new Insets(3, 4, 3, 4);
-        panel.add(new JLabel(etiqueta), posicion);
-        posicion.gridx = 1;
-        posicion.weightx = 1;
-        posicion.fill = GridBagConstraints.HORIZONTAL;
-        panel.add(campo, posicion);
+        JLabel texto = new JLabel(etiqueta);
+        texto.setFont(Tema.fuenteInter(17));
+        texto.setLabelFor(campo instanceof JScrollPane ? txtDescripcion : campo);
+        panel.add(texto);
+        if (campo instanceof JTextField || campo instanceof JComboBox<?>) {
+            panel.add(campo, "wmin 0, h 38!, gapbottom 8");
+        } else {
+            panel.add(campo, "wmin 0, gapbottom 8");
+        }
     }
 
-    boolean editar() {
+    void cargarClasificaciones() {
+        cmbCategoria.addItem(new Opcion(producto.getCategoria().getIdCategoria(), producto.getCategoria().getNombre()));
+        cmbMarca.addItem(new Opcion(producto.getMarca().getIdMarca(), producto.getMarca().getNombre()));
+        cmbCategoria.setEnabled(false);
+        cmbMarca.setEnabled(false);
         new SwingWorker<Clasificaciones, Void>() {
             @Override
             protected Clasificaciones doInBackground() throws Exception {
@@ -134,6 +192,8 @@ class DialogoEdicionProducto extends JDialog {
                 }
                 try {
                     Clasificaciones datos = get();
+                    cmbCategoria.removeAllItems();
+                    cmbMarca.removeAllItems();
                     for (Categoria categoria : datos.categorias()) {
                         cmbCategoria.addItem(new Opcion(categoria.getIdCategoria(), categoria.getNombre()));
                     }
@@ -144,6 +204,8 @@ class DialogoEdicionProducto extends JDialog {
                             producto.getCategoria().getNombre());
                     seleccionarActual(cmbMarca, producto.getMarca().getIdMarca(),
                             producto.getMarca().getNombre());
+                    cmbCategoria.setEnabled(true);
+                    cmbMarca.setEnabled(true);
                     btnGuardar.setEnabled(true);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
@@ -153,8 +215,18 @@ class DialogoEdicionProducto extends JDialog {
                 }
             }
         }.execute();
-        setVisible(true);
-        return guardado;
+    }
+
+    void aplicarTema(boolean oscuro) {
+        Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
+        Color campo = PanelInventario.fondoCampo(oscuro);
+        PanelInventario.aplicarColores(this, paleta, campo);
+        fondo.setBackground(paleta.fondo());
+        desplazamiento.getViewport().setBackground(paleta.fondo());
+        tarjeta.setBackground(PanelInventario.fondoTarjeta(oscuro));
+        btnVolver.setForeground(paleta.textoSecundario());
+        selectorImagen.aplicarTema(paleta, campo);
+        repaint();
     }
 
     private void seleccionarActual(JComboBox<Opcion> combo, int id, String nombre) {
@@ -178,6 +250,7 @@ class DialogoEdicionProducto extends JDialog {
         String nombre = txtNombre.getText().trim();
         String descripcion = txtDescripcion.getText().trim();
         Seleccion imagen = selectorImagen.getSeleccion();
+        boolean quitarImagen = selectorImagen.quitaImagen();
         int categoria = cmbCategoria.getItemAt(cmbCategoria.getSelectedIndex()).id();
         int marca = cmbMarca.getItemAt(cmbMarca.getSelectedIndex()).id();
         BigDecimal precio;
@@ -207,8 +280,14 @@ class DialogoEdicionProducto extends JDialog {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
-                new ProductoDAO().actualizarDatos(producto, nombre, descripcion, imagen,
-                        categoria, marca, precio, minimo, descontinuar, sesion.getIdPersona());
+                ProductoDAO dao = new ProductoDAO();
+                if (desdeProveedores) {
+                    dao.actualizarPendiente(producto, nombre, descripcion, imagen,
+                            quitarImagen, categoria, marca, sesion.getIdPersona());
+                } else {
+                    dao.actualizarDatos(producto, nombre, descripcion, imagen,
+                            quitarImagen, categoria, marca, precio, minimo, descontinuar, sesion.getIdPersona());
+                }
                 return null;
             }
 
@@ -216,22 +295,22 @@ class DialogoEdicionProducto extends JDialog {
             protected void done() {
                 try {
                     get();
-                    guardado = true;
-                    dispose();
+                    establecerGuardando(false);
+                    alGuardar.run();
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    mostrarError("Se interrumpió la confirmación. Comprueba el inventario.");
-                } catch (ExecutionException e) {
-                    mostrarFallo(e, "No se pudo confirmar el cambio. Actualiza el inventario antes de reintentar.");
-                } finally {
                     establecerGuardando(false);
+                    mostrarError("Se interrumpió la confirmación. Comprueba el listado.");
+                } catch (ExecutionException e) {
+                    establecerGuardando(false);
+                    mostrarFallo(e, "No se pudo confirmar el cambio. Actualiza el listado antes de reintentar.");
                 }
             }
         }.execute();
     }
 
     private void establecerGuardando(boolean guardando) {
-        setDefaultCloseOperation(guardando ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
+        this.guardando = guardando;
         txtNombre.setEditable(!guardando);
         txtDescripcion.setEditable(!guardando);
         selectorImagen.habilitarSeleccion(!guardando);
@@ -241,8 +320,13 @@ class DialogoEdicionProducto extends JDialog {
         cmbMarca.setEnabled(!guardando);
         chkDescontinuar.setEnabled(!guardando);
         btnCancelar.setEnabled(!guardando);
+        btnVolver.setEnabled(!guardando);
         btnGuardar.setEnabled(!guardando);
-        btnGuardar.setText(guardando ? "Guardando..." : "Guardar cambios");
+        btnGuardar.setText(guardando ? "Guardando..." : "Guardar Cambios");
+    }
+
+    boolean estaGuardando() {
+        return guardando;
     }
 
     private void mostrarFallo(ExecutionException e, String mensaje) {
@@ -257,5 +341,19 @@ class DialogoEdicionProducto extends JDialog {
 
     private void mostrarError(String mensaje) {
         JOptionPane.showMessageDialog(this, mensaje, "Editar producto", JOptionPane.WARNING_MESSAGE);
+    }
+
+    private static class FormularioDesplazable extends JPanel implements Scrollable {
+        FormularioDesplazable() {
+            super(new BorderLayout());
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visible, int eje, int direccion) { return 22; }
+        @Override public int getScrollableBlockIncrement(Rectangle visible, int eje, int direccion) {
+            return Math.max(22, visible.height - 22);
+        }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 }

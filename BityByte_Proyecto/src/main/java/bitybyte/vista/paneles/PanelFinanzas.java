@@ -22,6 +22,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
 
 public class PanelFinanzas extends JPanel {
+    private static final String SOLO_VENTAS = "Solo ventas";
 
     private static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -117,6 +118,7 @@ public class PanelFinanzas extends JPanel {
         tipo.setLabelFor(cmbTipo);
         filtro.add(tipo);
         cmbTipo.addItem("Todos los movimientos");
+        cmbTipo.addItem(SOLO_VENTAS);
         for (Tipo opcion : Tipo.values()) {
             cmbTipo.addItem(opcion.toString());
         }
@@ -134,6 +136,12 @@ public class PanelFinanzas extends JPanel {
         txtDesde.addActionListener(e -> consultar());
         txtHasta.addActionListener(e -> consultar());
         cmbTipo.addActionListener(e -> filtrar());
+    }
+
+    public void aplicarPeriodo(LocalDate desde, LocalDate hasta) {
+        txtDesde.setText(desde.toString());
+        txtHasta.setText(hasta.toString());
+        cmbTipo.setSelectedItem(SOLO_VENTAS);
     }
 
     public void consultar() {
@@ -178,6 +186,10 @@ public class PanelFinanzas extends JPanel {
                             : "No se pudo consultar el período. Pulsa Consultar para reintentar.", Tema.ERROR);
                 } finally {
                     establecerCargando(false);
+                    if (!desde.toString().equals(txtDesde.getText().trim())
+                            || !hasta.toString().equals(txtHasta.getText().trim())) {
+                        consultar();
+                    }
                 }
             }
         }.execute();
@@ -208,8 +220,14 @@ public class PanelFinanzas extends JPanel {
 
     private void filtrar() {
         String tipo = (String) cmbTipo.getSelectedItem();
-        filtros.setRowFilter(cmbTipo.getSelectedIndex() <= 0 ? null
-                : RowFilter.regexFilter("^" + Pattern.quote(tipo) + "$", 1));
+        if (cmbTipo.getSelectedIndex() <= 0) {
+            filtros.setRowFilter(null);
+        } else if (SOLO_VENTAS.equals(tipo)) {
+            filtros.setRowFilter(RowFilter.regexFilter("^(?:" + Pattern.quote(Tipo.VENTA_PRESENCIAL.toString())
+                    + "|" + Pattern.quote(Tipo.PEDIDO.toString()) + ")$", 1));
+        } else {
+            filtros.setRowFilter(RowFilter.regexFilter("^" + Pattern.quote(tipo) + "$", 1));
+        }
     }
 
     private String moneda(BigDecimal monto) {

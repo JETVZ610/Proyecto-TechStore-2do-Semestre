@@ -1,305 +1,262 @@
 package bitybyte.vista;
-import bitybyte.enums.OperacionEmpleado;
-import bitybyte.vista.paneles.PanelClasificaciones;
-import bitybyte.vista.paneles.PanelClientes;
-import bitybyte.vista.paneles.PanelEmpleados;
-import bitybyte.vista.paneles.PanelPedidos;
-import bitybyte.vista.paneles.PanelFinanzas;
-import bitybyte.vista.paneles.PanelEstadisticas;
-import bitybyte.vista.paneles.PanelTasasIVA;
-import bitybyte.vista.paneles.PanelProveedores;
-import bitybyte.vista.paneles.PanelResumenInventario;
-import bitybyte.vista.paneles.PanelInventario;
 
+import bitybyte.enums.EstadoPedido;
+import bitybyte.enums.OperacionEmpleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BarraSuperior;
-import bitybyte.vista.componentes.MenuLateral;
 import bitybyte.vista.componentes.DialogoContrasena;
+import bitybyte.vista.componentes.MenuLateral;
 import bitybyte.vista.componentes.PanelMarcaAcceso;
+import bitybyte.vista.paneles.PanelClasificaciones;
+import bitybyte.vista.paneles.PanelClientes;
+import bitybyte.vista.paneles.PanelCompras;
+import bitybyte.vista.paneles.PanelEmpleados;
+import bitybyte.vista.paneles.PanelEstadisticas;
+import bitybyte.vista.paneles.PanelFinanzas;
+import bitybyte.vista.paneles.PanelInventario;
+import bitybyte.vista.paneles.PanelPedidos;
+import bitybyte.vista.paneles.PanelProveedores;
+import bitybyte.vista.paneles.PanelResumenEmpleado;
+import bitybyte.vista.paneles.PanelTasasIVA;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
+import static bitybyte.enums.OperacionEmpleado.*;
+
 public class VentanaEmpleado extends JFrame {
+    private record Modulo(OperacionEmpleado permiso, Runnable cargar) {}
+
+    private final Sesion sesion;
+    private final Runnable alCerrarSesion;
+    private boolean oscuro = Tema.leerModoOscuro();
+    private final CardLayout layoutContenido = new CardLayout();
+    private final JPanel contenido = new JPanel(layoutContenido);
+    private final Map<String, Modulo> modulos = new HashMap<>();
+    private final BarraSuperior barraSuperior;
+    private final MenuLateral menuLateral;
+    private final JPanel velo = new JPanel() {
+        @Override protected void paintComponent(Graphics g) {
+            g.setColor(new Color(15, 24, 50, 102));
+            g.fillRect(0, 0, getWidth(), getHeight());
+        }
+    };
     private PanelInventario panelInventario;
-    private PanelResumenInventario panelResumenInventario;
     private PanelClasificaciones panelCategorias;
     private PanelClasificaciones panelMarcas;
     private PanelProveedores panelProveedores;
+    private PanelCompras panelCompras;
     private PanelClientes panelClientes;
     private PanelEmpleados panelEmpleados;
     private PanelPedidos panelPedidos;
     private PanelFinanzas panelFinanzas;
-    private PanelEstadisticas panelEstadisticas;
     private PanelTasasIVA panelTasasIVA;
-    private final Sesion sesion;
-    private final Runnable alCerrarSesion;
+    private PanelResumenEmpleado resumen;
 
-    private final CardLayout layoutContenido =
-            new CardLayout();
-
-    private final JPanel contenido =
-            new JPanel(layoutContenido);
-
-    private BarraSuperior barraSuperior;
-    private MenuLateral menuLateral;
-
-    public VentanaEmpleado(Sesion sesion,
-                           Runnable alCerrarSesion) {
-
+    public VentanaEmpleado(Sesion sesion, Runnable alCerrarSesion) {
         if (sesion == null || !sesion.esEmpleado()) {
-
-            throw new IllegalArgumentException(
-                    "Se requiere una sesión de empleado.");
+            throw new IllegalArgumentException("Se requiere una sesión de empleado.");
         }
-
         this.sesion = sesion;
-
-        this.alCerrarSesion =
-                Objects.requireNonNull(alCerrarSesion);
-
-        configurarVentana();
-        inicializarComponentes();
-    }
-
-    private void configurarVentana() {
+        this.alCerrarSesion = Objects.requireNonNull(alCerrarSesion);
 
         setTitle("Bit&Byte | Empleados");
         setIconImage(PanelMarcaAcceso.iconoVentana());
-
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-
         setMinimumSize(new Dimension(800, 500));
-
-        Rectangle pantalla = GraphicsEnvironment
-                .getLocalGraphicsEnvironment()
-                .getMaximumWindowBounds();
-
-        setSize(
-                Math.min(1190, pantalla.width),
-                Math.min(750, pantalla.height)
-        );
-
+        Rectangle pantalla = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setSize(Math.min(1190, pantalla.width), Math.min(750, pantalla.height));
         setLocationRelativeTo(null);
+
+        String rol = sesion.esAdministrador() ? "Administrador" : sesion.getRol().getNombre();
+        barraSuperior = new BarraSuperior(sesion.getNombreCompleto(), rol,
+                () -> mostrarMenu(!menuAbierto()), () -> DialogoContrasena.cambiar(this, sesion),
+                () -> oscuro, this::cambiarTema);
+        menuLateral = new MenuLateral(this::cerrarSesion);
+        menuLateral.setFocusCycleRoot(true);
+        menuLateral.setFocusTraversalPolicy(new LayoutFocusTraversalPolicy());
+        inicializarComponentes();
+        inicializarNavegacion();
+        mostrarPanel("resumen");
     }
 
     private void inicializarComponentes() {
-
-        JPanel contenedor = new JPanel(new BorderLayout());
-
-        barraSuperior = new BarraSuperior(
-                "Inicio",
-                sesion.getNombreCompleto(),
-                sesion.getRol().getNombre()
-        );
-
-        menuLateral = new MenuLateral(
-                "EMPLEADOS",
-                this::cerrarSesion
-        );
-
-        inicializarNavegacion();
-        menuLateral.agregarAccion("cambiarContrasena", "Cambiar contraseña",
-                () -> DialogoContrasena.cambiar(this, sesion));
-
         JPanel principal = new JPanel(new BorderLayout());
-
+        contenido.setBackground(Tema.paletaAcceso(oscuro).fondo());
         principal.add(barraSuperior, BorderLayout.NORTH);
-        principal.add(contenido, BorderLayout.CENTER);
+        JLayeredPane centro = new JLayeredPane() {
+            @Override public void doLayout() {
+                contenido.setBounds(0, 0, getWidth(), getHeight());
+                velo.setBounds(0, 0, getWidth(), getHeight());
+                int ancho = Math.min(380, Math.max(260, getWidth() / 3));
+                menuLateral.setBounds(0, 0, ancho, getHeight());
+            }
+        };
+        velo.setOpaque(false);
+        velo.addMouseListener(new MouseAdapter() {
+            @Override public void mousePressed(MouseEvent e) { mostrarMenu(false); }
+        });
+        velo.addMouseWheelListener(MouseEvent::consume);
+        centro.add(contenido, JLayeredPane.DEFAULT_LAYER);
+        centro.add(velo, JLayeredPane.PALETTE_LAYER);
+        centro.add(menuLateral, JLayeredPane.MODAL_LAYER);
+        velo.setVisible(false);
+        menuLateral.setVisible(false);
+        principal.add(centro, BorderLayout.CENTER);
+        setContentPane(principal);
 
-        contenedor.add(menuLateral, BorderLayout.WEST);
-        contenedor.add(principal, BorderLayout.CENTER);
-
-        setContentPane(contenedor);
-
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
+                .put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "cerrarMenu");
+        getRootPane().getActionMap().put("cerrarMenu", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) {
+                if (menuAbierto()) {
+                    mostrarMenu(false);
+                }
+            }
+        });
     }
 
     private void inicializarNavegacion() {
+        resumen = new PanelResumenEmpleado(sesion, oscuro, this::abrirVentas,
+                this::abrirPedidosPendientes, this::abrirInventario, this::abrirComprasRecientes,
+                () -> mostrarPanel("clientes"));
+        agregar("resumen", "Resumen", null, resumen, resumen::cargar);
 
-        if (!sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PRODUCTOS)) {
-
-            JLabel bienvenida = new JLabel(
-                    "Bienvenido a Bit&Byte, " + sesion.getNombreCompleto(),
-                    SwingConstants.CENTER);
-            bienvenida.setFont(Tema.FUENTE_SUBTITULO);
-            bienvenida.setForeground(Tema.TEXTO_PRINCIPAL);
-
-            JPanel inicio = new JPanel(new BorderLayout());
-            inicio.setBackground(Tema.FONDO);
-            inicio.add(bienvenida, BorderLayout.CENTER);
-
-            contenido.add(inicio, "inicio");
-            menuLateral.agregarOpcion("inicio", "Inicio",
-                    () -> mostrarPanel("inicio", "Inicio"));
-            agregarClientes();
-            agregarPedidos();
-            agregarEmpleados();
-            agregarFinanzas();
-            mostrarPanel("inicio", "Inicio");
-            return;
+        if (sesion.puedeRealizar(GESTIONAR_PRODUCTOS)) {
+            panelInventario = new PanelInventario(sesion, oscuro);
+            agregar("inventario", "Inventario", GESTIONAR_PRODUCTOS, panelInventario, panelInventario::abrirInventario);
         }
-
-        panelResumenInventario =
-                new PanelResumenInventario(sesion);
-
-        panelInventario = new PanelInventario(sesion);
-
-        contenido.add(
-                panelResumenInventario,
-                "resumen"
-        );
-
-        contenido.add(
-                panelInventario,
-                "inventario"
-        );
-
-        menuLateral.agregarOpcion(
-                "resumen",
-                "Resumen",
-                () -> mostrarPanel("resumen", "Resumen")
-        );
-
-        menuLateral.agregarOpcion(
-                "inventario",
-                "Inventario",
-                () -> mostrarPanel("inventario", "Inventario")
-        );
-
-        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS)) {
+        if (sesion.puedeRealizar(GESTIONAR_CATEGORIAS_Y_MARCAS)) {
             panelCategorias = new PanelClasificaciones(sesion, PanelClasificaciones.Tipo.CATEGORIAS);
-            contenido.add(panelCategorias, "categorias");
-            menuLateral.agregarOpcion("categorias", "Categorías",
-                    () -> mostrarPanel("categorias", "Categorías"));
-
+            agregar("categorias", "Categorías", GESTIONAR_CATEGORIAS_Y_MARCAS, panelCategorias,
+                    panelCategorias::cargarClasificaciones);
             panelMarcas = new PanelClasificaciones(sesion, PanelClasificaciones.Tipo.MARCAS);
-            contenido.add(panelMarcas, "marcas");
-            menuLateral.agregarOpcion("marcas", "Marcas",
-                    () -> mostrarPanel("marcas", "Marcas"));
+            agregar("marcas", "Marcas", GESTIONAR_CATEGORIAS_Y_MARCAS, panelMarcas, panelMarcas::cargarClasificaciones);
         }
-
-        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PROVEEDORES)) {
-            panelProveedores = new PanelProveedores(sesion);
-            contenido.add(panelProveedores, "proveedores");
-            menuLateral.agregarOpcion("proveedores", "Proveedores",
-                    () -> mostrarPanel("proveedores", "Proveedores"));
+        if (sesion.puedeRealizar(GESTIONAR_PROVEEDORES)) {
+            panelProveedores = new PanelProveedores(sesion, oscuro);
+            agregar("proveedores", "Proveedores", GESTIONAR_PROVEEDORES, panelProveedores,
+                    panelProveedores::cargarProveedores);
         }
-
-        agregarClientes();
-        agregarPedidos();
-        agregarEmpleados();
-        agregarFinanzas();
-        mostrarPanel("resumen", "Resumen");
-    }
-
-    private void agregarClientes() {
-        if (sesion.puedeRealizar(OperacionEmpleado.REGISTRAR_VENTA_LOCAL)) {
+        if (sesion.puedeRealizar(GESTIONAR_COMPRAS)) {
+            panelCompras = new PanelCompras(sesion, oscuro);
+            agregar("compras", "Historial de Compras", GESTIONAR_COMPRAS, panelCompras, panelCompras::cargar);
+        }
+        if (sesion.puedeRealizar(REGISTRAR_VENTA_LOCAL)) {
             panelClientes = new PanelClientes(sesion);
-            contenido.add(panelClientes, "clientes");
-            menuLateral.agregarOpcion("clientes", "Clientes",
-                    () -> mostrarPanel("clientes", "Clientes"));
+            agregar("clientes", "Clientes", REGISTRAR_VENTA_LOCAL, panelClientes, panelClientes::cargar);
         }
-    }
-
-    private void agregarPedidos() {
-        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PEDIDOS)) {
+        if (sesion.puedeRealizar(GESTIONAR_PEDIDOS)) {
             panelPedidos = new PanelPedidos(sesion);
-            contenido.add(panelPedidos, "pedidos");
-            menuLateral.agregarOpcion("pedidos", "Pedidos", () -> mostrarPanel("pedidos", "Pedidos"));
+            agregar("pedidos", "Pedidos", GESTIONAR_PEDIDOS, panelPedidos, panelPedidos::cargar);
         }
-    }
-
-    private void agregarFinanzas() {
-        if (sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_FINANZAS)) {
+        if (sesion.puedeRealizar(GESTIONAR_EMPLEADOS)) {
+            panelEmpleados = new PanelEmpleados(sesion, this::volverAlLogin);
+            agregar("empleados", "Empleados", GESTIONAR_EMPLEADOS, panelEmpleados, panelEmpleados::cargar);
+        }
+        if (sesion.puedeRealizar(CONSULTAR_FINANZAS)) {
             panelFinanzas = new PanelFinanzas(sesion);
-            contenido.add(panelFinanzas, "finanzas");
-            menuLateral.agregarOpcion("finanzas", "Finanzas", () -> mostrarPanel("finanzas", "Finanzas"));
+            agregar("finanzas", "Finanzas", CONSULTAR_FINANZAS, panelFinanzas, panelFinanzas::consultar);
         }
-        if (sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_ESTADISTICAS_FINANCIERAS)) {
-            panelEstadisticas = new PanelEstadisticas(sesion);
-            contenido.add(panelEstadisticas, "estadisticas");
-            menuLateral.agregarOpcion("estadisticas", "Estadísticas",
-                    () -> mostrarPanel("estadisticas", "Estadísticas"));
+        if (sesion.puedeRealizar(CONSULTAR_ESTADISTICAS_FINANCIERAS)) {
+            PanelEstadisticas estadisticas = new PanelEstadisticas(sesion);
+            agregar("estadisticas", "Estadísticas", CONSULTAR_ESTADISTICAS_FINANCIERAS, estadisticas, estadisticas::consultar);
         }
-        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_TASA_IVA)) {
+        if (sesion.puedeRealizar(GESTIONAR_TASA_IVA)) {
             panelTasasIVA = new PanelTasasIVA(sesion);
-            contenido.add(panelTasasIVA, "tasasIVA");
-            menuLateral.agregarOpcion("tasasIVA", "Tasas de IVA", () -> mostrarPanel("tasasIVA", "Tasas de IVA"));
+            agregar("tasasIVA", "Tasas de IVA", GESTIONAR_TASA_IVA, panelTasasIVA, panelTasasIVA::cargar);
         }
     }
 
-    private void mostrarPanel(String id, String titulo) {
+    private void agregar(String id, String titulo, OperacionEmpleado permiso, JPanel panel, Runnable cargar) {
+        modulos.put(id, new Modulo(permiso, cargar));
+        contenido.add(panel, id);
+        menuLateral.agregarOpcion(id, titulo, () -> mostrarPanel(id));
+    }
 
-        OperacionEmpleado permiso = switch (id) {
-            case "resumen", "inventario" -> OperacionEmpleado.GESTIONAR_PRODUCTOS;
-            case "categorias", "marcas" -> OperacionEmpleado.GESTIONAR_CATEGORIAS_Y_MARCAS;
-            case "proveedores" -> OperacionEmpleado.GESTIONAR_PROVEEDORES;
-            case "clientes" -> OperacionEmpleado.REGISTRAR_VENTA_LOCAL;
-            case "empleados" -> OperacionEmpleado.GESTIONAR_EMPLEADOS;
-            case "pedidos" -> OperacionEmpleado.GESTIONAR_PEDIDOS;
-            case "finanzas" -> OperacionEmpleado.CONSULTAR_FINANZAS;
-            case "estadisticas" -> OperacionEmpleado.CONSULTAR_ESTADISTICAS_FINANCIERAS;
-            case "tasasIVA" -> OperacionEmpleado.GESTIONAR_TASA_IVA;
-            default -> null;
-        };
-        if (permiso != null && !sesion.puedeRealizar(permiso)) {
+    private void mostrarPanel(String id) {
+        Modulo modulo = modulos.get(id);
+        if (modulo == null || (modulo.permiso() != null && !sesion.puedeRealizar(modulo.permiso()))) {
             return;
         }
-
+        mostrarMenu(false);
         layoutContenido.show(contenido, id);
         menuLateral.seleccionar(id);
-        barraSuperior.cambiarTitulo(titulo);
+        modulo.cargar().run();
+    }
 
-        if ("resumen".equals(id)) {
+    private boolean menuAbierto() {
+        return menuLateral.isVisible();
+    }
 
-            panelResumenInventario.cargarResumen();
-
-        } else if ("inventario".equals(id)) {
-
-            panelInventario.abrirInventario();
-        } else if ("categorias".equals(id)) {
-
-            panelCategorias.cargarClasificaciones();
-
-        } else if ("marcas".equals(id)) {
-
-            panelMarcas.cargarClasificaciones();
-
-        } else if ("proveedores".equals(id)) {
-
-            panelProveedores.cargarProveedores();
-
-        } else if ("empleados".equals(id)) {
-
-            panelEmpleados.cargar();
-
-        } else if ("pedidos".equals(id)) {
-
-            panelPedidos.cargar();
-
-        } else if ("finanzas".equals(id)) {
-
-            panelFinanzas.consultar();
-
-        } else if ("estadisticas".equals(id)) {
-
-            panelEstadisticas.consultar();
-
-        } else if ("tasasIVA".equals(id)) {
-
-            panelTasasIVA.cargar();
+    private void cambiarTema() {
+        oscuro = !oscuro;
+        Tema.guardarModoOscuro(oscuro);
+        contenido.setBackground(Tema.paletaAcceso(oscuro).fondo());
+        resumen.aplicarTema(oscuro);
+        if (panelCategorias != null) {
+            panelCategorias.aplicarTema(oscuro);
+        }
+        if (panelMarcas != null) {
+            panelMarcas.aplicarTema(oscuro);
+        }
+        if (panelProveedores != null) {
+            panelProveedores.aplicarTema(oscuro);
+        }
+        if (panelInventario != null) {
+            panelInventario.aplicarTema(oscuro);
+        }
+        if (panelCompras != null) {
+            panelCompras.aplicarTema(oscuro);
         }
     }
 
+    private void mostrarMenu(boolean abierto) {
+        boolean cambia = menuAbierto() != abierto;
+        velo.setVisible(abierto);
+        menuLateral.setVisible(abierto);
+        barraSuperior.indicarMenuAbierto(abierto);
+        if (abierto) {
+            menuLateral.enfocarOpcionActual();
+        } else if (cambia) {
+            barraSuperior.enfocarMenu();
+        }
+    }
 
-    private void agregarEmpleados() {
-        if (sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_EMPLEADOS)) {
-            panelEmpleados = new PanelEmpleados(sesion, this::volverAlLogin);
-            contenido.add(panelEmpleados, "empleados");
-            menuLateral.agregarOpcion("empleados", "Empleados",
-                    () -> mostrarPanel("empleados", "Empleados"));
+    private void abrirVentas(PanelResumenEmpleado.Periodo periodo) {
+        if (panelFinanzas != null) {
+            panelFinanzas.aplicarPeriodo(periodo.desde(), periodo.hasta());
+            mostrarPanel("finanzas");
+        }
+    }
+
+    private void abrirPedidosPendientes() {
+        if (panelPedidos != null) {
+            panelPedidos.aplicarEstado(EstadoPedido.EMPAQUETANDOSE);
+            mostrarPanel("pedidos");
+        }
+    }
+
+    private void abrirInventario(boolean reabastecimiento) {
+        if (panelInventario != null) {
+            panelInventario.aplicarReabastecimiento(reabastecimiento);
+            mostrarPanel("inventario");
+        }
+    }
+
+    private void abrirComprasRecientes(PanelResumenEmpleado.Periodo periodo) {
+        if (panelCompras != null) {
+            panelCompras.aplicarPeriodo(periodo.desde(), periodo.hasta());
+            mostrarPanel("compras");
         }
     }
 
@@ -309,35 +266,32 @@ public class VentanaEmpleado extends JFrame {
     }
 
     private void cerrarSesion() {
-        if ((panelCategorias != null && panelCategorias.estaGuardando())
+        if ((panelInventario != null && panelInventario.estaGuardando())
+                || (panelCategorias != null && panelCategorias.estaGuardando())
                 || (panelMarcas != null && panelMarcas.estaGuardando())
                 || (panelProveedores != null && panelProveedores.estaGuardando())
                 || (panelClientes != null && panelClientes.estaGuardando())
                 || (panelEmpleados != null && panelEmpleados.estaGuardando())
                 || (panelPedidos != null && panelPedidos.estaGuardando())
                 || (panelTasasIVA != null && panelTasasIVA.estaGuardando())) {
-
-            JOptionPane.showMessageDialog(
-                    this,
-                    "Espera a que finalice el guardado.",
-                    "Bit&Byte",
-                    JOptionPane.WARNING_MESSAGE
-            );
-
+            JOptionPane.showMessageDialog(this, "Espera a que finalice el guardado.",
+                    "Bit&Byte", JOptionPane.WARNING_MESSAGE);
             return;
         }
-
-        int respuesta = JOptionPane.showConfirmDialog(
-                this,
-                "¿Estás seguro de que deseas cerrar sesión?",
-                "Cerrar sesión",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.QUESTION_MESSAGE
-        );
-
+        int respuesta = JOptionPane.showConfirmDialog(this, "¿Estás seguro de que deseas cerrar sesión?",
+                "Cerrar sesión", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (respuesta == JOptionPane.YES_OPTION) {
-
             volverAlLogin();
         }
+    }
+
+    @Override
+    protected void processWindowEvent(WindowEvent evento) {
+        if (evento.getID() == WindowEvent.WINDOW_CLOSING && panelInventario != null && panelInventario.estaGuardando()) {
+            JOptionPane.showMessageDialog(this, "Espera a que finalice el guardado.",
+                    "Bit&Byte", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        super.processWindowEvent(evento);
     }
 }

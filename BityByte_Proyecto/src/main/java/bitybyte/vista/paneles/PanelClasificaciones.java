@@ -5,15 +5,20 @@ import bitybyte.DAO.MarcaDAO;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.componentes.BotonDegradado;
+import bitybyte.vista.componentes.BotonVisual;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -42,15 +47,19 @@ public class PanelClasificaciones extends JPanel {
     private final Tipo tipo;
     private final String nombre;
     private final JButton btnNueva;
-    private final JButton btnActualizar = new JButton("Actualizar");
-    private final JButton btnEditar = new JButton("Editar nombre");
-    private final JButton btnEstado = new JButton("Cambiar estado");
+    private final JButton btnActualizar;
+    private final JButton btnEditar;
+    private final JButton btnEstado;
     private final JTextField txtBuscar = new JTextField();
+    private final JComboBox<String> cmbEstado = new JComboBox<>(new String[]{"Todos los estados", "Activas", "Inactivas"});
     private final JLabel lblMensaje = new JLabel(" ");
 
     private final DefaultTableModel modelo;
     private final JTable tabla;
     private final TableRowSorter<DefaultTableModel> filtros;
+    private JScrollPane scrollCategorias;
+    private JPanel tablaCategorias;
+    private boolean oscuro;
     private List<Fila> filas = List.of();
     private boolean ocupado;
     private boolean guardando;
@@ -64,7 +73,10 @@ public class PanelClasificaciones extends JPanel {
         this.sesion = sesion;
         this.tipo = tipo;
         nombre = tipo.nombre.toLowerCase(Locale.ROOT);
-        btnNueva = new JButton("+ Nueva " + nombre);
+        btnActualizar = new BotonVisual("Actualizar");
+        btnNueva = new BotonDegradado("+ Nueva " + tipo.nombre, false, 18);
+        btnEditar = new BotonDegradado("Editar Nombre", false, 22);
+        btnEstado = new BotonDegradado("Cambiar estado", true, 22);
         modelo = new DefaultTableModel(new String[]{"ID", tipo.nombre, "Estado"}, 0) {
             @Override
             public boolean isCellEditable(int fila, int columna) {
@@ -78,57 +90,19 @@ public class PanelClasificaciones extends JPanel {
         setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
 
         inicializarComponentes();
+        aplicarTema(Tema.leerModoOscuro());
         actualizarControles();
     }
 
     private void inicializarComponentes() {
-        JPanel encabezado = new JPanel(new BorderLayout(10, 12));
-        encabezado.setOpaque(false);
-        JLabel titulo = new JLabel("Gestión de " + tipo.plural);
-        titulo.setFont(Tema.FUENTE_TITULO);
-        encabezado.add(titulo, BorderLayout.NORTH);
-
-        txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar por ID o nombre...");
-        encabezado.add(txtBuscar, BorderLayout.CENTER);
-
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        acciones.setOpaque(false);
-        Tema.aplicarBotonPrincipal(btnNueva);
-        acciones.add(btnActualizar);
-        acciones.add(btnNueva);
-        encabezado.add(acciones, BorderLayout.EAST);
-        add(encabezado, BorderLayout.NORTH);
-
-        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tabla.setRowHeight(40);
-        tabla.setFillsViewportHeight(true);
-        tabla.getTableHeader().setReorderingAllowed(false);
-        tabla.setRowSorter(filtros);
-
-        JScrollPane scroll = new JScrollPane(tabla);
-        scroll.setBorder(BorderFactory.createLineBorder(Tema.BORDE));
-        add(scroll, BorderLayout.CENTER);
-
-        JPanel pie = new JPanel(new BorderLayout(10, 0));
-        pie.setOpaque(false);
-        JPanel accionesFila = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        accionesFila.setOpaque(false);
-        accionesFila.add(btnEditar);
-        accionesFila.add(btnEstado);
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        pie.add(lblMensaje, BorderLayout.CENTER);
-        pie.add(accionesFila, BorderLayout.EAST);
-        add(pie, BorderLayout.SOUTH);
+        inicializarListado();
 
         txtBuscar.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) { filtrar(); }
-            @Override
-            public void removeUpdate(DocumentEvent e) { filtrar(); }
-            @Override
-            public void changedUpdate(DocumentEvent e) { filtrar(); }
+            @Override public void insertUpdate(DocumentEvent e) { filtrar(); }
+            @Override public void removeUpdate(DocumentEvent e) { filtrar(); }
+            @Override public void changedUpdate(DocumentEvent e) { filtrar(); }
         });
-
+        cmbEstado.addActionListener(e -> filtrar());
         tabla.getSelectionModel().addListSelectionListener(e -> actualizarControles());
         btnActualizar.addActionListener(e -> cargarClasificaciones());
         btnNueva.addActionListener(e -> editarNombre(null));
@@ -139,6 +113,89 @@ public class PanelClasificaciones extends JPanel {
             }
         });
         btnEstado.addActionListener(e -> cambiarEstado());
+    }
+
+    private void inicializarListado() {
+        setBorder(BorderFactory.createEmptyBorder(20, 30, 18, 30));
+        JPanel encabezado = new JPanel(new MigLayout("insets 0, fillx, wrap 3, gap 12",
+                "[grow,fill][175!,fill][195!,fill]"));
+        encabezado.setOpaque(false);
+        JPanel titulo = PanelInventario.titulo(tipo == Tipo.CATEGORIAS ? "Gestion de Categorias" : "Gestion de Marcas");
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 4));
+        acciones.setOpaque(false);
+        acciones.add(btnActualizar);
+        titulo.add(acciones, BorderLayout.EAST);
+        encabezado.add(titulo, "span 3, growx");
+        txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar por ID o nombre...");
+        txtBuscar.getAccessibleContext().setAccessibleName("Buscar por ID o nombre");
+        cmbEstado.getAccessibleContext().setAccessibleName("Estado de la " + nombre);
+        encabezado.add(txtBuscar, "wmin 0, h 40!");
+        encabezado.add(cmbEstado, "h 40!");
+        encabezado.add(btnNueva, "h 44!");
+        add(encabezado, BorderLayout.NORTH);
+
+        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        tabla.setRowHeight(42);
+        tabla.setFillsViewportHeight(true);
+        tabla.setShowGrid(false);
+        tabla.setIntercellSpacing(new Dimension(0, 0));
+        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        tabla.setTableHeader(PanelInventario.encabezadoTabla(tabla, PanelClasificaciones::alineacion));
+        tabla.setRowSorter(filtros);
+        tabla.getColumnModel().getColumn(0).setPreferredWidth(125);
+        tabla.getColumnModel().getColumn(1).setPreferredWidth(580);
+        tabla.getColumnModel().getColumn(2).setPreferredWidth(250);
+        tabla.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
+            @Override public Component getTableCellRendererComponent(JTable tabla, Object valor, boolean seleccionada,
+                    boolean foco, int fila, int columna) {
+                super.getTableCellRendererComponent(tabla, valor, seleccionada, foco, fila, columna);
+                if (!seleccionada) {
+                    setBackground(fila % 2 == 0 ? tabla.getBackground() : PanelInventario.fondoCampo(oscuro));
+                }
+                setHorizontalAlignment(alineacion(columna));
+                setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 12));
+                setToolTipText(valor == null ? null : valor.toString());
+                return this;
+            }
+        });
+        scrollCategorias = new JScrollPane(tabla);
+        tablaCategorias = PanelInventario.tablaAjustable(tabla, scrollCategorias);
+        filtros.addRowSorterListener(e -> tablaCategorias.revalidate());
+
+        JPanel cuerpo = new JPanel();
+        cuerpo.setOpaque(false);
+        cuerpo.setLayout(new BoxLayout(cuerpo, BoxLayout.Y_AXIS));
+        cuerpo.add(tablaCategorias);
+        cuerpo.add(Box.createVerticalStrut(12));
+        JPanel pie = new JPanel(new MigLayout("insets 0, fillx, gap 10", "[grow,fill][][]"));
+        pie.setOpaque(false);
+        pie.setAlignmentX(Component.LEFT_ALIGNMENT);
+        pie.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
+        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
+        pie.add(lblMensaje, "wmin 0");
+        pie.add(btnEditar, "w 190!, h 54!");
+        pie.add(btnEstado, "w 175!, h 54!");
+        cuerpo.add(pie);
+        cuerpo.add(Box.createVerticalGlue());
+        add(cuerpo, BorderLayout.CENTER);
+    }
+
+    private static int alineacion(int columna) {
+        return columna == 2 ? SwingConstants.CENTER : SwingConstants.LEFT;
+    }
+
+    public void aplicarTema(boolean oscuro) {
+        this.oscuro = oscuro;
+        Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
+        PanelInventario.aplicarColores(this, paleta, PanelInventario.fondoCampo(oscuro));
+        setBackground(paleta.fondo());
+        tablaCategorias.setBackground(PanelInventario.fondoTarjeta(oscuro));
+        tabla.setBackground(tablaCategorias.getBackground());
+        tabla.setForeground(paleta.texto());
+        tabla.setSelectionBackground(Color.decode(oscuro ? "#304A67" : "#DCEAF6"));
+        tabla.setSelectionForeground(paleta.texto());
+        scrollCategorias.getViewport().setBackground(tabla.getBackground());
+        repaint();
     }
 
     public void cargarClasificaciones() {
@@ -154,7 +211,7 @@ public class PanelClasificaciones extends JPanel {
         ejecutar(this::listar, listas -> {
             cargaCorrecta = true;
             mostrarClasificaciones(listas);
-            mostrarMensaje(mensaje == null ? "Selecciona una " + nombre + " para gestionarla." : mensaje, color);
+            mostrarMensaje(mensaje == null ? " " : mensaje, color);
         }, mensaje != null && Tema.EXITO.equals(color)
                 ? mensaje + " Actualiza para volver a cargar la lista."
                 : "No fue posible cargar las " + tipo.plural + ". Pulsa Actualizar para reintentar.", false);
@@ -182,12 +239,21 @@ public class PanelClasificaciones extends JPanel {
             modelo.addRow(new Object[]{fila.id(), fila.nombre(),
                     fila.activa() ? "Activa" : "Inactiva"});
         }
+        if (tablaCategorias != null) {
+            tablaCategorias.revalidate();
+        }
     }
 
     private void filtrar() {
         String texto = txtBuscar.getText().trim();
-        filtros.setRowFilter(texto.isEmpty() ? null
-                : RowFilter.regexFilter("(?iu)" + Pattern.quote(texto), 0, 1));
+        List<RowFilter<DefaultTableModel, Integer>> condiciones = new ArrayList<>(2);
+        if (!texto.isEmpty()) {
+            condiciones.add(RowFilter.regexFilter("(?iu)" + Pattern.quote(texto), 0, 1));
+        }
+        if (cmbEstado.getSelectedIndex() > 0) {
+            condiciones.add(RowFilter.regexFilter(cmbEstado.getSelectedIndex() == 1 ? "^Activa$" : "^Inactiva$", 2));
+        }
+        filtros.setRowFilter(condiciones.isEmpty() ? null : RowFilter.andFilter(condiciones));
     }
 
     private Fila obtenerSeleccionada() {
@@ -200,62 +266,71 @@ public class PanelClasificaciones extends JPanel {
     }
 
     private void editarNombre(Fila fila) {
-        if (tipo == Tipo.CATEGORIAS) {
-            editarCategoria(fila);
-            return;
-        }
-        String titulo = (fila == null ? "Nueva " : "Editar ") + nombre;
-        String anterior = fila == null ? "" : fila.nombre();
-        String texto = (String) JOptionPane.showInputDialog(this, "Nombre de la " + nombre,
-                titulo, JOptionPane.PLAIN_MESSAGE, null, null, anterior);
-        if (texto == null) {
-            return;
-        }
-
-        String nombre = texto.trim();
-        if (nombre.isEmpty() || nombre.length() > 100) {
-            mostrarMensaje("Ingresa un nombre de entre 1 y 100 caracteres.", Tema.ERROR);
-            return;
-        }
-        if (nombre.equals(anterior)) {
-            return;
-        }
-
-        int responsable = sesion.getIdPersona();
-        if (fila == null) {
-            guardar(() -> marcaDAO.insertar(nombre, responsable) != null, tipo.nombre + " creada.");
-        } else {
-            guardar(() -> marcaDAO.actualizar(fila.id(), anterior, nombre, responsable),
-                    "Nombre actualizado.");
-        }
-    }
-
-    private void editarCategoria(Fila fila) {
+        boolean categoria = tipo == Tipo.CATEGORIAS;
         JTextField campo = new JTextField(fila == null ? "" : fila.nombre(), 24);
-        SelectorImagenProducto imagen = new SelectorImagenProducto(fila == null ? null : fila.imagen(), true);
-        JPanel formulario = new JPanel(new BorderLayout(0, 8));
-        formulario.add(new JLabel("Nombre de la categoría"), BorderLayout.NORTH);
-        formulario.add(campo, BorderLayout.CENTER);
-        formulario.add(imagen, BorderLayout.SOUTH);
-        String titulo = fila == null ? "Nueva categoría" : "Editar categoría";
-        while (JOptionPane.showConfirmDialog(this, formulario, titulo,
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
-            String texto = campo.getText().trim();
-            if (texto.isEmpty() || texto.length() > 100 || imagen.estaCargando()) {
-                JOptionPane.showMessageDialog(this, imagen.estaCargando()
-                        ? "Espera a que termine la vista previa." : "Ingresa un nombre de entre 1 y 100 caracteres.");
-                continue;
-            }
-            var seleccion = imagen.getSeleccion();
-            int responsable = sesion.getIdPersona();
-            if (fila == null) {
-                guardar(() -> categoriaDAO.insertar(texto, seleccion, responsable) != null, "Categoría creada.");
-            } else if (!texto.equals(fila.nombre()) || seleccion != null) {
-                guardar(() -> categoriaDAO.actualizar(fila.id(), fila.nombre(), texto, fila.imagen(),
-                        seleccion, responsable), "Categoría actualizada.");
-            }
-            return;
+        SelectorImagenProducto imagen = categoria
+                ? new SelectorImagenProducto(fila == null ? null : fila.imagen(), true, true) : null;
+        String titulo = (fila == null ? "Agregar Nueva " : "Editar ") + (categoria ? "Categoria" : "Marca");
+        JDialog dialogo = new JDialog(SwingUtilities.getWindowAncestor(this), titulo, Dialog.ModalityType.APPLICATION_MODAL);
+        dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialogo.setResizable(false);
+        JPanel formulario = new JPanel(new MigLayout("insets 18 22 16 22, fillx, wrap 1, gapy 7", "[grow,fill]"));
+        JLabel encabezado = new JLabel(titulo);
+        encabezado.setFont(Tema.fuenteTechnoma(34));
+        formulario.add(encabezado, "gapbottom 9");
+        JLabel etiqueta = new JLabel("Nombre de la " + tipo.nombre);
+        etiqueta.setFont(Tema.fuenteInter(16));
+        etiqueta.setLabelFor(campo);
+        formulario.add(etiqueta);
+        formulario.add(campo, "w 275!, h 36!, align left, gapbottom 5");
+        if (imagen != null) {
+            JLabel lblImagen = new JLabel("Imagen");
+            lblImagen.setFont(Tema.fuenteInter(16));
+            formulario.add(lblImagen);
+            formulario.add(imagen, "align left");
         }
+        JButton cancelar = new BotonDegradado("Cancelar", false, 19);
+        JButton confirmar = new BotonDegradado("Guardar " + tipo.nombre, true, 19);
+        JPanel acciones = new JPanel(new MigLayout("insets 0, align right, gap 8", "[][]"));
+        acciones.setOpaque(false);
+        acciones.add(cancelar, "w 150!, h 47!");
+        acciones.add(confirmar, "w 205!, h 47!");
+        formulario.add(acciones, "gaptop 10");
+
+        Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
+        formulario.setBackground(paleta.fondo());
+        PanelInventario.aplicarColores(formulario, paleta, PanelInventario.fondoCampo(oscuro));
+        if (imagen != null) {
+            imagen.aplicarTema(paleta, PanelInventario.fondoCampo(oscuro));
+        }
+        cancelar.addActionListener(e -> dialogo.dispose());
+        confirmar.addActionListener(e -> {
+            String texto = campo.getText().trim();
+            boolean cargandoImagen = imagen != null && imagen.estaCargando();
+            if (texto.isEmpty() || texto.length() > 100 || cargandoImagen) {
+                JOptionPane.showMessageDialog(dialogo, cargandoImagen
+                        ? "Espera a que termine la vista previa." : "Ingresa un nombre de entre 1 y 100 caracteres.",
+                        titulo, JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            var seleccion = imagen == null ? null : imagen.getSeleccion();
+            int responsable = sesion.getIdPersona();
+            dialogo.dispose();
+            if (fila == null) {
+                guardar(() -> categoria
+                        ? categoriaDAO.insertar(texto, seleccion, responsable) != null
+                        : marcaDAO.insertar(texto, responsable) != null, tipo.nombre + " creada.");
+            } else if (!texto.equals(fila.nombre()) || seleccion != null) {
+                guardar(() -> categoria
+                        ? categoriaDAO.actualizar(fila.id(), fila.nombre(), texto, fila.imagen(), seleccion, responsable)
+                        : marcaDAO.actualizar(fila.id(), fila.nombre(), texto, responsable), tipo.nombre + " actualizada.");
+            }
+        });
+        dialogo.setContentPane(formulario);
+        dialogo.getRootPane().setDefaultButton(confirmar);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(this);
+        dialogo.setVisible(true);
     }
 
     private void cambiarEstado() {
@@ -344,7 +419,8 @@ public class PanelClasificaciones extends JPanel {
 
     private void mostrarMensaje(String mensaje, Color color) {
         lblMensaje.setText(mensaje);
-        lblMensaje.setForeground(color);
+        lblMensaje.setForeground(Tema.TEXTO_SECUNDARIO.equals(color)
+                ? Tema.paletaAcceso(oscuro).textoSecundario() : color);
         lblMensaje.setToolTipText(mensaje);
     }
 

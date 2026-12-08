@@ -51,6 +51,28 @@ public class EstadisticasDAO {
         }
     }
 
+    public long contarUnidadesVendidas(int idEmpleado, LocalDate dia) throws SQLException {
+        FinanzasDAO.validarPeriodo(dia, dia);
+        String sql = """
+                SELECT COALESCE(SUM(CAST(d.Cantidad AS BIGINT)), 0)
+                FROM DETALLE_VENTA d
+                INNER JOIN PAGO pa ON pa.ID_Venta = d.ID_Venta
+                WHERE pa.Estado_Pago = N'Pagado' AND pa.Fecha_Pago BETWEEN ? AND ?
+                  AND (EXISTS (SELECT 1 FROM VENTA_LOCAL v WHERE v.ID_Venta = d.ID_Venta)
+                       OR EXISTS (SELECT 1 FROM PEDIDO pe WHERE pe.ID_Venta = d.ID_Venta))
+                """;
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idEmpleado, OperacionEmpleado.CONSULTAR_ESTADISTICAS_FINANCIERAS);
+            try (PreparedStatement ps = con.prepareStatement(sql)) {
+                FinanzasDAO.asignarPeriodo(ps, 1, dia, dia);
+                try (ResultSet rs = ps.executeQuery()) {
+                    rs.next();
+                    return rs.getLong(1);
+                }
+            }
+        }
+    }
+
     private List<Mes> agruparMeses(List<Movimiento> movimientos) {
         Map<YearMonth, MovimientosMes> meses = new TreeMap<>();
         for (Movimiento movimiento : movimientos) {

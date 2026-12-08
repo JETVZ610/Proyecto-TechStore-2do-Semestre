@@ -1,7 +1,6 @@
 package bitybyte.vista.paneles;
 
 import bitybyte.DAO.ProductoDAO;
-import bitybyte.DAO.ProveedorDAO;
 import bitybyte.DAO.SuministraDAO;
 import bitybyte.DAO.SuministraDAO.Oferta;
 import bitybyte.enums.EstadoProducto;
@@ -10,273 +9,287 @@ import bitybyte.modelo.compras.Proveedor;
 import bitybyte.modelo.inventario.Producto;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.componentes.BotonDegradado;
+import bitybyte.vista.componentes.BotonVisual;
+import bitybyte.vista.paneles.RejillaProductosOfrecidos.Ficha;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
-class DialogoOfertas extends JDialog {
-
+final class DialogoOfertas extends JDialog {
     private final Sesion sesion;
-    private final SuministraDAO suministraDAO = new SuministraDAO();
-    private final JComboBox<Opcion<Producto>> cmbProducto = new JComboBox<>();
-    private final JComboBox<Opcion<Proveedor>> cmbProveedor = new JComboBox<>();
-    private final JTextField txtPrecio = new JTextField(10);
-    private final JButton btnGuardar = new JButton("Guardar oferta");
-    private final JButton btnActualizar = new JButton("Actualizar");
-    private final JLabel lblMensaje = new JLabel(" ");
-    private final DefaultTableModel modelo =
-            new DefaultTableModel(new String[]{"ID", "Producto", "Proveedor", "RUC", "Estado del proveedor",
-                    "Estado del producto", "Precio USD"}, 0) {
-                @Override
-                public boolean isCellEditable(int fila, int columna) {
-                    return false;
-                }
-            };
-
-    private List<Oferta> ofertas = List.of();
+    private final Proveedor proveedor;
+    private final boolean oscuro;
+    private final Tema.PaletaAcceso paleta;
+    private final SuministraDAO dao = new SuministraDAO();
+    private final RejillaProductosOfrecidos rejilla;
+    private final JTextField buscar = new JTextField();
+    private final JLabel mensaje = new JLabel(" ");
+    private final JLabel precioElegido = new JLabel(" ");
+    private final JButton actualizar = new BotonVisual("Actualizar");
+    private final JButton editar = new BotonDegradado("Editar Precio", false, 18);
+    private final JButton agregar = new BotonDegradado("Agregar Producto Ofrecido", true, 18);
+    private List<Ficha> fichas = List.of();
+    private List<Producto> disponibles = List.of();
+    private Map<Integer, Oferta> ofertas = Map.of();
+    private Producto seleccionado;
     private boolean ocupado;
     private boolean cargado;
+    private boolean modificado;
 
-    private record Opcion<T>(T valor, String texto) {
-        @Override
-        public String toString() {
-            return texto;
-        }
+    private record Datos(List<Ficha> fichas, List<Producto> disponibles, Map<Integer, Oferta> ofertas) {}
+    private record OpcionProducto(Producto producto, String texto) {
+        @Override public String toString() { return texto; }
     }
 
-    private record Datos(List<Producto> productos, List<Proveedor> proveedores, List<Oferta> ofertas) {}
-
-    DialogoOfertas(Window ventana, Sesion sesion) {
-        super(ventana, "Ofertas de proveedores", ModalityType.APPLICATION_MODAL);
-        if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PROVEEDORES)) {
+    DialogoOfertas(Window ventana, Sesion sesion, Proveedor proveedor, boolean oscuro) {
+        super(ventana, "Ofertas del proveedor", ModalityType.APPLICATION_MODAL);
+        if (!sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_PROVEEDORES)) {
             throw new IllegalArgumentException("Se requiere un empleado autorizado.");
         }
-
         this.sesion = sesion;
-        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
-        inicializarComponentes();
-        setSize(900, 470);
+        this.proveedor = proveedor;
+        this.oscuro = oscuro;
+        paleta = Tema.paletaAcceso(oscuro);
+        rejilla = new RejillaProductosOfrecidos(oscuro, producto -> {
+            seleccionado = producto;
+            actualizarControles();
+        });
+        inicializar();
+        Rectangle pantalla = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setSize(Math.min(900, pantalla.width), Math.min(625, pantalla.height));
+        setMinimumSize(new Dimension(Math.min(620, pantalla.width), Math.min(370, pantalla.height)));
         setLocationRelativeTo(ventana);
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
     }
 
-    private void inicializarComponentes() {
+    private void inicializar() {
         JPanel contenido = new JPanel(new BorderLayout(0, 12));
-        contenido.setBackground(Tema.FONDO);
-        contenido.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+        contenido.setBorder(BorderFactory.createEmptyBorder(18, 22, 17, 22));
+        contenido.setBackground(paleta.fondo());
+        JPanel encabezado = new JPanel(new MigLayout("insets 0, fillx, wrap 2, gap 7",
+                "[grow,fill][]"));
+        encabezado.setOpaque(false);
+        JLabel titulo = new JLabel("Ofertas del Proveedor");
+        titulo.setFont(Tema.fuenteTechnoma(34));
+        encabezado.add(titulo);
+        encabezado.add(actualizar);
+        JLabel nombre = new JLabel(proveedor.getRazonSocial() + (proveedor.estaActivo() ? "" : " (inactivo)"));
+        nombre.setFont(Tema.FUENTE_SUBTITULO);
+        encabezado.add(nombre, "span 2, growx");
+        buscar.putClientProperty("JTextField.placeholderText", "Buscar por nombre…");
+        buscar.getAccessibleContext().setAccessibleName("Nombre del producto");
+        encabezado.add(buscar, "span 2, growx, h 38!");
+        contenido.add(encabezado, BorderLayout.NORTH);
 
-        JPanel selectores = new JPanel(new GridLayout(2, 2, 10, 4));
-        selectores.setOpaque(false);
-        selectores.add(new JLabel("Producto"));
-        selectores.add(new JLabel("Proveedor"));
-        selectores.add(cmbProducto);
-        selectores.add(cmbProveedor);
+        JScrollPane scroll = new JScrollPane(rejilla, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(22);
+        scroll.getViewport().setBackground(PanelInventario.fondoTarjeta(oscuro));
+        PanelInventario.Superficie tarjeta = new PanelInventario.Superficie();
+        tarjeta.setLayout(new BorderLayout());
+        tarjeta.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 4));
+        tarjeta.setBackground(PanelInventario.fondoTarjeta(oscuro));
+        tarjeta.add(scroll);
+        contenido.add(tarjeta, BorderLayout.CENTER);
 
-        JTable tabla = new JTable(modelo);
-        tabla.setRowHeight(32);
-        tabla.setFillsViewportHeight(true);
-        tabla.getColumnModel().getColumn(0).setPreferredWidth(38);
-        tabla.getColumnModel().getColumn(1).setPreferredWidth(170);
-        tabla.getColumnModel().getColumn(2).setPreferredWidth(175);
-
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        acciones.setOpaque(false);
-        acciones.add(new JLabel("Precio ofrecido (USD)"));
-        acciones.add(txtPrecio);
-        Tema.aplicarBotonPrincipal(btnGuardar);
-        acciones.add(btnGuardar);
-        acciones.add(btnActualizar);
-
-        JPanel pie = new JPanel(new BorderLayout(0, 8));
+        JPanel pie = new JPanel(new MigLayout("insets 0, fillx, wrap 3, gap 9", "[grow,fill][] []"));
         pie.setOpaque(false);
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        pie.add(acciones, BorderLayout.NORTH);
-        pie.add(lblMensaje, BorderLayout.SOUTH);
-
-        contenido.add(selectores, BorderLayout.NORTH);
-        contenido.add(new JScrollPane(tabla), BorderLayout.CENTER);
+        pie.add(mensaje, "span 3, growx");
+        precioElegido.setFont(Tema.FUENTE_NEGRITA);
+        pie.add(precioElegido, "wmin 0");
+        pie.add(editar, "w 145!, h 48!");
+        pie.add(agregar, "w 250!, h 48!");
         contenido.add(pie, BorderLayout.SOUTH);
+        PanelInventario.aplicarColores(contenido, paleta, PanelInventario.fondoCampo(oscuro));
+        PanelProveedores.alEscribir(buscar, this::filtrar);
+        actualizar.addActionListener(e -> cargar("Cargando ofertas…"));
+        editar.addActionListener(e -> abrirFormulario(ofertaElegida()));
+        agregar.addActionListener(e -> abrirFormulario(null));
         setContentPane(contenido);
-
-        cmbProducto.addActionListener(e -> mostrarOfertas());
-        cmbProveedor.addActionListener(e -> mostrarOfertas());
-        btnActualizar.addActionListener(e -> cargar());
-        btnGuardar.addActionListener(e -> guardar());
         actualizarControles();
     }
 
-    void abrir() {
-        cargar();
+    boolean abrir() {
+        cargar("Cargando ofertas…");
         setVisible(true);
+        return modificado;
     }
 
-    private void cargar() {
-        Producto productoAnterior = productoSeleccionado();
-        Proveedor proveedorAnterior = proveedorSeleccionado();
+    private void cargar(String texto) {
         ejecutar(() -> {
-            int responsable = sesion.getIdPersona();
-            return new Datos(new ProductoDAO().listar(responsable),
-                    new ProveedorDAO().listar(responsable), suministraDAO.listar(responsable));
+            int empleado = sesion.getIdPersona();
+            Map<Integer, Oferta> actuales = dao.listar(empleado).stream()
+                    .filter(oferta -> oferta.ruc().equals(proveedor.getRuc()))
+                    .collect(Collectors.toMap(Oferta::idProducto, oferta -> oferta));
+            List<Producto> productos = new ProductoDAO().listar(empleado);
+            List<Ficha> ofrecidos = productos.stream().filter(producto -> actuales.containsKey(producto.getIdProducto()))
+                    .map(Ficha::de).toList();
+            List<Producto> aptos = productos.stream()
+                    .filter(producto -> producto.getEstado() != EstadoProducto.DESCONTINUADO
+                            && !actuales.containsKey(producto.getIdProducto()))
+                    .toList();
+            return new Datos(ofrecidos, aptos, actuales);
         }, datos -> {
-            cargado = false;
-            cmbProducto.removeAllItems();
-            cmbProducto.addItem(new Opcion<>(null, "Todos los productos"));
-            for (Producto producto : datos.productos()) {
-                cmbProducto.addItem(new Opcion<>(producto, "#" + producto.getIdProducto() + " · "
-                        + producto.getNombre() + " · " + producto.getMarca().getNombre()
-                        + " · " + producto.getCategoria().getNombre()));
-                if (productoAnterior != null && productoAnterior.getIdProducto() == producto.getIdProducto()) {
-                    cmbProducto.setSelectedIndex(cmbProducto.getItemCount() - 1);
-                }
-            }
-
-            cmbProveedor.removeAllItems();
-            cmbProveedor.addItem(new Opcion<>(null, "Todos los proveedores"));
-            for (Proveedor proveedor : datos.proveedores()) {
-                cmbProveedor.addItem(new Opcion<>(proveedor, proveedor.getRazonSocial() + " · "
-                        + proveedor.getRuc() + (proveedor.estaActivo() ? "" : " (inactivo)")));
-                if (proveedorAnterior != null && proveedorAnterior.getRuc().equals(proveedor.getRuc())) {
-                    cmbProveedor.setSelectedIndex(cmbProveedor.getItemCount() - 1);
-                }
-            }
+            fichas = datos.fichas();
+            disponibles = datos.disponibles();
             ofertas = datos.ofertas();
             cargado = true;
-            mostrarOfertas();
-        }, "Cargando ofertas...", "No fue posible consultar las ofertas.", false);
+            filtrar();
+            mensaje.setText(modificado ? "Cambios guardados." : " ");
+        }, texto, "No se pudieron cargar las ofertas. Pulsa Actualizar.", false);
     }
 
-    private void mostrarOfertas() {
-        if (!cargado) {
+    private void filtrar() {
+        String texto = buscar.getText().trim().toLowerCase(Locale.ROOT);
+        rejilla.mostrar(fichas.stream().filter(ficha -> ficha.producto().getNombre().toLowerCase(Locale.ROOT)
+                .contains(texto)).toList(), cargado ? "No hay ofertas para esta búsqueda." : " ");
+    }
+
+    private Oferta ofertaElegida() {
+        return seleccionado == null ? null : ofertas.get(seleccionado.getIdProducto());
+    }
+
+    private void actualizarControles() {
+        Oferta oferta = ofertaElegida();
+        actualizar.setEnabled(!ocupado);
+        editar.setEnabled(!ocupado && cargado && proveedor.estaActivo() && oferta != null
+                && seleccionado.getEstado() != EstadoProducto.DESCONTINUADO);
+        agregar.setEnabled(!ocupado && cargado && proveedor.estaActivo() && !disponibles.isEmpty());
+        precioElegido.setText(oferta == null ? "Selecciona un producto para ver su precio."
+                : "Precio ofrecido  " + PanelCompras.moneda(oferta.precio()));
+        if (!proveedor.estaActivo()) {
+            agregar.setToolTipText("El proveedor debe estar activo para agregar ofertas.");
+        } else if (cargado && disponibles.isEmpty()) {
+            agregar.setToolTipText("Todos los productos disponibles ya se ofrecen.");
+        } else {
+            agregar.setToolTipText(null);
+        }
+    }
+
+    private void abrirFormulario(Oferta anterior) {
+        if (ocupado || (anterior == null ? !agregar.isEnabled() : !editar.isEnabled())) {
             return;
         }
-
-        Producto producto = productoSeleccionado();
-        Proveedor proveedor = proveedorSeleccionado();
-        modelo.setRowCount(0);
-        txtPrecio.setText("");
-
-        for (Oferta oferta : ofertas) {
-            if ((producto != null && producto.getIdProducto() != oferta.idProducto())
-                    || (proveedor != null && !proveedor.getRuc().equals(oferta.ruc()))) {
-                continue;
+        boolean nueva = anterior == null;
+        String titulo = nueva ? "Agregar Producto Ofrecido" : "Editar Precio Ofrecido";
+        JDialog formulario = new JDialog(this, titulo, ModalityType.APPLICATION_MODAL);
+        formulario.setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        formulario.setResizable(false);
+        JPanel contenido = new JPanel(new MigLayout("insets 19 22 19 22, fillx, wrap 1, gapy 7", "[grow,fill]"));
+        contenido.setBackground(paleta.fondo());
+        JLabel encabezado = new JLabel(titulo);
+        encabezado.setFont(Tema.fuenteTechnoma(29));
+        contenido.add(encabezado, "gapbottom 6");
+        JComboBox<OpcionProducto> productos = new JComboBox<>();
+        if (nueva) {
+            Map<String, Long> nombres = disponibles.stream()
+                    .collect(Collectors.groupingBy(producto -> producto.getNombre().toLowerCase(Locale.ROOT),
+                            Collectors.counting()));
+            for (Producto producto : disponibles) {
+                String nombre = producto.getNombre();
+                if (nombres.get(nombre.toLowerCase(Locale.ROOT)) > 1) {
+                    nombre += " · " + producto.getMarca().getNombre() + " · " + producto.getCategoria().getNombre()
+                            + " · #" + producto.getIdProducto();
+                }
+                productos.addItem(new OpcionProducto(producto, nombre));
             }
-
-            modelo.addRow(new Object[]{oferta.idProducto(), oferta.producto(), oferta.proveedor(),
-                    oferta.ruc(), oferta.proveedorActivo() ? "Activo" : "Inactivo",
-                    oferta.estadoProducto(), oferta.precio().toPlainString()});
-            if (producto != null && proveedor != null) {
-                txtPrecio.setText(oferta.precio().toPlainString());
+            JLabel etiqueta = new JLabel("Nombre del producto");
+            etiqueta.setLabelFor(productos);
+            contenido.add(etiqueta);
+            contenido.add(productos, "w 405!, h 38!");
+        } else {
+            contenido.add(new JLabel(anterior.producto()));
+        }
+        JTextField precio = new JTextField(nueva ? "" : anterior.precio().toPlainString(), 12);
+        JLabel etiqueta = new JLabel("Precio ofrecido (USD)");
+        etiqueta.setLabelFor(precio);
+        contenido.add(etiqueta, "gaptop 5");
+        contenido.add(precio, "w 148!, h 38!, align left");
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 5, 0));
+        acciones.setOpaque(false);
+        JButton cancelar = new BotonDegradado("Cancelar", false, 18);
+        JButton guardar = new BotonDegradado("Guardar", true, 18);
+        cancelar.setPreferredSize(new Dimension(119, 46));
+        guardar.setPreferredSize(new Dimension(156, 46));
+        acciones.add(cancelar);
+        acciones.add(guardar);
+        contenido.add(acciones, "gaptop 8");
+        PanelInventario.aplicarColores(contenido, paleta, PanelInventario.fondoCampo(oscuro));
+        cancelar.addActionListener(e -> formulario.dispose());
+        guardar.addActionListener(e -> {
+            String texto = precio.getText().trim().replace(',', '.');
+            if (!texto.matches("[0-9]{1,8}(\\.[0-9]{1,2})?") || new BigDecimal(texto).signum() <= 0) {
+                JOptionPane.showMessageDialog(formulario, "Ingresa un precio positivo con hasta dos decimales.",
+                        titulo, JOptionPane.WARNING_MESSAGE);
+                return;
             }
-        }
-        lblMensaje.setForeground(Tema.TEXTO_SECUNDARIO);
-        lblMensaje.setText(modelo.getRowCount() + " ofertas. Selecciona un producto para comparar precios.");
-        actualizarControles();
+            int id = nueva ? productos.getItemAt(productos.getSelectedIndex()).producto().getIdProducto() : anterior.idProducto();
+            BigDecimal monto = new BigDecimal(texto);
+            formulario.dispose();
+            ejecutar(() -> {
+                dao.guardar(id, proveedor.getRuc(), monto, nueva ? null : anterior.precio(), sesion.getIdPersona());
+                return null;
+            }, guardado -> {
+                modificado = true;
+                if (nueva) {
+                    buscar.setText("");
+                }
+                cargar("Oferta guardada. Actualizando…");
+            }, "Guardando oferta…", "No se pudo confirmar el guardado. Pulsa Actualizar.", true);
+        });
+        formulario.setContentPane(contenido);
+        formulario.getRootPane().setDefaultButton(guardar);
+        formulario.pack();
+        formulario.setLocationRelativeTo(this);
+        formulario.setVisible(true);
     }
 
-    private Producto productoSeleccionado() {
-        int indice = cmbProducto.getSelectedIndex();
-        return indice <= 0 ? null : cmbProducto.getItemAt(indice).valor();
-    }
-
-    private Proveedor proveedorSeleccionado() {
-        int indice = cmbProveedor.getSelectedIndex();
-        return indice <= 0 ? null : cmbProveedor.getItemAt(indice).valor();
-    }
-
-    private void guardar() {
-        Producto producto = productoSeleccionado();
-        Proveedor proveedor = proveedorSeleccionado();
-        if (ocupado || !puedeGuardar(producto, proveedor)) {
-            return;
-        }
-
-        String texto = txtPrecio.getText().trim().replace(',', '.');
-        if (!texto.matches("[0-9]+(\\.[0-9]{1,2})?")) {
-            mostrarError("Ingresa un precio positivo con máximo dos decimales.");
-            return;
-        }
-        BigDecimal precio = new BigDecimal(texto);
-
-        ejecutar(() -> {
-            suministraDAO.guardar(producto.getIdProducto(), proveedor.getRuc(), precio, sesion.getIdPersona());
-            return null;
-        }, resultado -> cargarTrasGuardado(), "Guardando oferta...",
-                "No se pudo confirmar el guardado. Actualiza antes de reintentar.", true);
-    }
-
-    private void cargarTrasGuardado() {
-        ejecutar(() -> suministraDAO.listar(sesion.getIdPersona()), lista -> {
-            ofertas = lista;
-            mostrarOfertas();
-            lblMensaje.setForeground(Tema.EXITO);
-            lblMensaje.setText("Oferta guardada.");
-        }, "Oferta guardada. Actualizando...", "La oferta se guardó. Pulsa Actualizar para consultar.", false);
-    }
-
-    private <T> void ejecutar(Callable<T> operacion, Consumer<T> alCompletar, String mensaje,
-                              String fallo, boolean escritura) {
+    private <T> void ejecutar(Callable<T> operacion, Consumer<T> alCompletar,
+                              String texto, String error, boolean escritura) {
         ocupado = true;
+        mensaje.setText(texto);
         setDefaultCloseOperation(escritura ? DO_NOTHING_ON_CLOSE : DISPOSE_ON_CLOSE);
-        lblMensaje.setForeground(Tema.TEXTO_SECUNDARIO);
-        lblMensaje.setText(mensaje);
         actualizarControles();
-
         new SwingWorker<T, Void>() {
-            @Override
-            protected T doInBackground() throws Exception {
-                return operacion.call();
-            }
+            @Override protected T doInBackground() throws Exception { return operacion.call(); }
 
-            @Override
-            protected void done() {
+            @Override protected void done() {
                 if (!isDisplayable()) {
                     return;
                 }
-
                 ocupado = false;
                 setDefaultCloseOperation(DISPOSE_ON_CLOSE);
                 try {
                     alCompletar.accept(get());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-                    mostrarError(fallo);
+                    mensaje.setText(error);
                 } catch (ExecutionException e) {
                     Throwable causa = e.getCause();
-                    if (!escritura || causa instanceof SecurityException) {
+                    mensaje.setText(causa instanceof IllegalArgumentException || causa instanceof IllegalStateException
+                            || causa instanceof SecurityException ? causa.getMessage() : error);
+                    mensaje.setToolTipText(mensaje.getText());
+                    if (!escritura) {
                         cargado = false;
-                        modelo.setRowCount(0);
+                        fichas = List.of();
+                        ofertas = Map.of();
+                        filtrar();
                     }
-                    mostrarError(causa instanceof IllegalArgumentException || causa instanceof SecurityException
-                            ? causa.getMessage() : fallo);
                 } finally {
                     actualizarControles();
                 }
             }
         }.execute();
-    }
-
-    private void mostrarError(String mensaje) {
-        lblMensaje.setForeground(Tema.ERROR);
-        lblMensaje.setText(mensaje);
-    }
-
-    private boolean puedeGuardar(Producto producto, Proveedor proveedor) {
-        return producto != null && producto.getEstado() != EstadoProducto.DESCONTINUADO
-                && proveedor != null && proveedor.estaActivo();
-    }
-
-    private void actualizarControles() {
-        boolean disponible = !ocupado && cargado;
-        boolean editable = disponible && puedeGuardar(productoSeleccionado(), proveedorSeleccionado());
-        cmbProducto.setEnabled(disponible);
-        cmbProveedor.setEnabled(disponible);
-        txtPrecio.setEnabled(editable);
-        btnGuardar.setEnabled(editable);
-        btnActualizar.setEnabled(!ocupado);
     }
 }

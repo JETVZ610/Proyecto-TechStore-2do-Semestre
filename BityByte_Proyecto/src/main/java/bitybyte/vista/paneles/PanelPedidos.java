@@ -115,6 +115,15 @@ public class PanelPedidos extends JPanel {
         btnDetalle.addActionListener(e -> consultarDetalle());
     }
 
+    public void aplicarEstado(EstadoPedido estado) {
+        txtBuscar.setText("");
+        if (estado == null) {
+            cmbEstado.setSelectedIndex(0);
+        } else {
+            cmbEstado.setSelectedItem(estado.getEtiqueta());
+        }
+    }
+
     public void cargar() {
         ResumenPedido pedido = seleccionado();
         cargar(pedido == null ? 0 : pedido.id(), null, Tema.TEXTO_SECUNDARIO);

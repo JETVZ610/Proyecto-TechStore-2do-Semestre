@@ -13,6 +13,9 @@ import bitybyte.modelo.compras.Proveedor;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.utilidades.CargadorImagenes.Seleccion;
+import bitybyte.vista.componentes.BotonDegradado;
+import bitybyte.vista.componentes.BotonVisual;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
@@ -31,13 +34,14 @@ public class PanelRegistroProducto extends JPanel {
     private final Sesion sesion;
     private final Consumer<Producto> alRegistrar;
     private final Runnable alCancelar;
+    private final boolean oscuro;
 
     private final JTextField txtNombre = new JTextField();
 
     private final JTextArea txtDescripcion =
             new JTextArea(4, 25);
 
-    private final SelectorImagenProducto selectorImagen = new SelectorImagenProducto(null);
+    private final SelectorImagenProducto selectorImagen = new SelectorImagenProducto(null, false, true);
 
     private final JComboBox<Opcion<Categoria>> cmbCategoria =
             new JComboBox<>();
@@ -52,19 +56,19 @@ public class PanelRegistroProducto extends JPanel {
             new JTextField(9);
 
     private final JButton btnAgregar =
-            new JButton("Agregar proveedor");
+            new BotonVisual("Agregar proveedor");
 
     private final JButton btnRetirar =
-            new JButton("Retirar proveedor");
+            new BotonVisual("Retirar proveedor");
 
     private final JButton btnGuardar =
-            new JButton("Registrar producto");
+            new BotonDegradado("Registrar Producto", true, 20);
 
     private final JButton btnCancelar =
-            new JButton("Cancelar");
+            new BotonDegradado("Cancelar", false, 20);
 
     private final JButton btnRecargar =
-            new JButton("Actualizar opciones");
+            new BotonVisual("Actualizar opciones");
 
     private final JLabel lblMensaje = new JLabel(" ");
 
@@ -104,6 +108,7 @@ public class PanelRegistroProducto extends JPanel {
 
     public PanelRegistroProducto(
             Sesion sesion,
+            boolean oscuro,
             Consumer<Producto> alRegistrar,
             Runnable alCancelar) {
 
@@ -115,13 +120,16 @@ public class PanelRegistroProducto extends JPanel {
         }
 
         this.sesion = sesion;
+        this.oscuro = oscuro;
         this.alRegistrar = alRegistrar;
         this.alCancelar = alCancelar;
 
         setLayout(new BorderLayout(0, 16));
-        setBackground(Tema.FONDO);
+        setBackground(Tema.paletaAcceso(oscuro).fondo());
 
         inicializarComponentes();
+        PanelInventario.aplicarColores(this, Tema.paletaAcceso(oscuro), PanelInventario.fondoCampo(oscuro));
+        selectorImagen.aplicarTema(Tema.paletaAcceso(oscuro), PanelInventario.fondoCampo(oscuro));
 
         btnAgregar.addActionListener(
                 e -> agregarProveedor());
@@ -145,13 +153,9 @@ public class PanelRegistroProducto extends JPanel {
 
     private void inicializarComponentes() {
 
-        JLabel titulo = new JLabel("Registrar nuevo producto");
+        add(PanelInventario.titulo("Registrar Producto Ofrecido"), BorderLayout.NORTH);
 
-        titulo.setFont(Tema.FUENTE_TITULO);
-
-        add(titulo, BorderLayout.NORTH);
-
-        JPanel formulario = new JPanel();
+        JPanel formulario = new PanelProveedores.Pagina();
 
         formulario.setLayout(
                 new BoxLayout(formulario, BoxLayout.Y_AXIS));
@@ -165,6 +169,7 @@ public class PanelRegistroProducto extends JPanel {
         JScrollPane scroll = new JScrollPane(formulario);
 
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(Tema.paletaAcceso(oscuro).fondo());
 
         scroll.setHorizontalScrollBarPolicy(
                 JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
@@ -188,25 +193,19 @@ public class PanelRegistroProducto extends JPanel {
         txtDescripcion.setWrapStyleWord(true);
         txtDescripcion.setFont(Tema.FUENTE_NORMAL);
 
-        JPanel campos = new JPanel(new GridBagLayout());
-
+        JPanel campos = new JPanel(new MigLayout("insets 0, fillx, wrap 2, gapx 18", "[50%,grow,fill][50%,grow,fill]"));
         campos.setOpaque(false);
-
-        agregarCampo(campos, "Nombre:", txtNombre, 0);
-
-        agregarCampo(campos, "Categoría:", cmbCategoria, 1);
-
-        agregarCampo(campos, "Marca:", cmbMarca, 2);
-
-        agregarCampo(
-                campos, "Imagen:", selectorImagen, 3);
-
-        agregarCampo(
-                campos,
-                "Descripción técnica:",
-                new JScrollPane(txtDescripcion),
-                4
-        );
+        JPanel izquierda = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 6", "[grow,fill]"));
+        izquierda.setOpaque(false);
+        JPanel derecha = new JPanel(new MigLayout("insets 0, fillx, wrap 1, gapy 6", "[grow,fill]"));
+        derecha.setOpaque(false);
+        agregarCampo(izquierda, "Nombre del Producto", txtNombre);
+        agregarCampo(izquierda, "Categoría", cmbCategoria);
+        agregarCampo(izquierda, "Marca", cmbMarca);
+        agregarCampo(derecha, "Imagen", selectorImagen);
+        agregarCampo(derecha, "Descripción Técnica", new JScrollPane(txtDescripcion));
+        campos.add(izquierda, "aligny top");
+        campos.add(derecha, "aligny top");
 
         panel.add(titulo, BorderLayout.NORTH);
         panel.add(campos, BorderLayout.CENTER);
@@ -214,32 +213,13 @@ public class PanelRegistroProducto extends JPanel {
         return panel;
     }
 
-    private void agregarCampo(JPanel panel, String texto,
-                              JComponent campo, int fila) {
-
-        GridBagConstraints c = new GridBagConstraints();
-
-        c.gridy = fila;
-        c.gridx = 0;
-        c.weightx = 0;
-
-        c.anchor = GridBagConstraints.NORTHWEST;
-        c.insets = new Insets(5, 0, 5, 12);
-
+    private void agregarCampo(JPanel panel, String texto, JComponent campo) {
         JLabel etiqueta = new JLabel(texto);
-
-        etiqueta.setFont(Tema.FUENTE_NEGRITA);
-        etiqueta.setLabelFor(campo);
-
-        panel.add(etiqueta, c);
-
-        c.gridx = 1;
-        c.weightx = 1;
-
-        c.fill = GridBagConstraints.HORIZONTAL;
-        c.insets = new Insets(5, 0, 5, 0);
-
-        panel.add(campo, c);
+        etiqueta.setFont(Tema.fuenteInter(16));
+        etiqueta.setLabelFor(campo instanceof JScrollPane scroll ? scroll.getViewport().getView() : campo);
+        panel.add(etiqueta);
+        panel.add(campo, campo instanceof JTextField || campo instanceof JComboBox<?>
+                ? "wmin 0, h 38!, gapbottom 7" : "wmin 0, gapbottom 7");
     }
 
     private JPanel crearPanelSuministros() {
@@ -276,11 +256,16 @@ public class PanelRegistroProducto extends JPanel {
         contenido.add(campos, BorderLayout.NORTH);
 
         tabla.setRowHeight(36);
+        tabla.setFillsViewportHeight(true);
+        tabla.setBackground(PanelInventario.fondoTarjeta(oscuro));
+        tabla.setForeground(Tema.paletaAcceso(oscuro).texto());
+        tabla.setSelectionBackground(Color.decode(oscuro ? "#304A67" : "#DCEAF6"));
+        tabla.setSelectionForeground(Tema.paletaAcceso(oscuro).texto());
 
         tabla.setSelectionMode(
                 ListSelectionModel.SINGLE_SELECTION);
 
-        tabla.getTableHeader().setReorderingAllowed(false);
+        tabla.setTableHeader(PanelInventario.encabezadoTabla(tabla, columna -> SwingConstants.LEFT));
 
         tabla.getColumnModel().getColumn(0)
                 .setPreferredWidth(125);
@@ -292,8 +277,8 @@ public class PanelRegistroProducto extends JPanel {
 
         scroll.setPreferredSize(new Dimension(0, 140));
 
-        scroll.setBorder(
-                BorderFactory.createLineBorder(Tema.BORDE));
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setBackground(PanelInventario.fondoTarjeta(oscuro));
 
         contenido.add(scroll, BorderLayout.CENTER);
 
@@ -325,27 +310,22 @@ public class PanelRegistroProducto extends JPanel {
         aviso.setForeground(Tema.TEXTO_SECUNDARIO);
         aviso.setFont(Tema.FUENTE_PEQUENA);
 
-        Tema.aplicarBotonPrincipal(btnGuardar);
-
         JPanel acciones = new JPanel(
                 new FlowLayout(FlowLayout.RIGHT, 8, 0));
 
         acciones.setOpaque(false);
 
         acciones.add(btnRecargar);
+        btnCancelar.setPreferredSize(new Dimension(124, 50));
+        int anchoGuardar = btnGuardar.getFontMetrics(btnGuardar.getFont()).stringWidth("Registrar Producto") + 58;
+        btnGuardar.setPreferredSize(new Dimension(anchoGuardar, 54));
         acciones.add(btnCancelar);
         acciones.add(btnGuardar);
 
-        JPanel fila = new JPanel(new BorderLayout());
-
-        fila.setOpaque(false);
-
-        fila.add(aviso, BorderLayout.CENTER);
-        fila.add(acciones, BorderLayout.EAST);
-
         lblMensaje.setFont(Tema.FUENTE_PEQUENA);
 
-        panel.add(fila, BorderLayout.NORTH);
+        panel.add(aviso, BorderLayout.NORTH);
+        panel.add(acciones, BorderLayout.CENTER);
         panel.add(lblMensaje, BorderLayout.SOUTH);
 
         return panel;
@@ -353,16 +333,10 @@ public class PanelRegistroProducto extends JPanel {
 
     private JPanel crearTarjeta() {
 
-        JPanel panel = new JPanel(
-                new BorderLayout(0, 14));
-
-        panel.setBackground(Tema.BLANCO);
-
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(Tema.BORDE),
-                BorderFactory.createEmptyBorder(
-                        18, 18, 18, 18)
-        ));
+        JPanel panel = new PanelInventario.Superficie();
+        panel.setLayout(new BorderLayout(0, 14));
+        panel.setBackground(PanelInventario.fondoTarjeta(oscuro));
+        panel.setBorder(BorderFactory.createEmptyBorder(16, 18, 18, 18));
 
         return panel;
     }
@@ -710,7 +684,7 @@ public class PanelRegistroProducto extends JPanel {
         btnGuardar.setText(
                 guardando
                         ? "Registrando..."
-                        : "Registrar producto");
+                        : "Registrar Producto");
 
         setCursor(Cursor.getPredefinedCursor(
                 ocupado

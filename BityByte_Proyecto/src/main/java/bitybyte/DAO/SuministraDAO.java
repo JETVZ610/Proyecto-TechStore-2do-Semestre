@@ -92,7 +92,7 @@ public class SuministraDAO {
         return ofertas;
     }
 
-    public void guardar(int idProducto, String ruc, BigDecimal precio, int idResponsable)
+    public void guardar(int idProducto, String ruc, BigDecimal precio, BigDecimal precioAnterior, int idResponsable)
             throws SQLException {
         if (idProducto <= 0 || ruc == null || ruc.length() != 13 || ruc.isBlank()) {
             throw new IllegalArgumentException("Selecciona un producto y un proveedor.");
@@ -114,9 +114,15 @@ public class SuministraDAO {
         empleadoDAO.ejecutarTransaccionAutorizada(idResponsable,
                 OperacionEmpleado.GESTIONAR_PROVEEDORES, con -> {
                     comprobarDisponibilidad(con, idProducto, ruc);
-                    if (guardarPrecio(con, actualizar, precio, ruc, idProducto) == 0
-                            && guardarPrecio(con, insertar, precio, ruc, idProducto) != 1) {
-                        throw new SQLException("No se pudo registrar la oferta.");
+                    BigDecimal precioActual = precioParaConfirmar(con, ruc, idProducto);
+                    if (precioAnterior == null && precioActual != null) {
+                        throw new IllegalStateException("El proveedor ya ofrece este producto. Actualiza las ofertas para ver su precio.");
+                    }
+                    if (precioAnterior != null && (precioActual == null || precioAnterior.compareTo(precioActual) != 0)) {
+                        throw new IllegalStateException("La oferta cambió. Actualiza las ofertas antes de volver a editarla.");
+                    }
+                    if (guardarPrecio(con, precioAnterior == null ? insertar : actualizar, precio, ruc, idProducto) != 1) {
+                        throw new SQLException("No se pudo guardar la oferta.");
                     }
                     return null;
                 });
