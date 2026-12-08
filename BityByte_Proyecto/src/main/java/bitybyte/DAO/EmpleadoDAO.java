@@ -349,15 +349,14 @@ public class EmpleadoDAO {
                     con, idPersona, true
             );
 
-            if (empleado == null
-                    || !empleado.validarCredenciales(actual)) {
+            if (empleado == null || !empleado.cambiarContrasena(actual, nueva)) {
 
                 return false;
             }
 
             return actualizarContrasena(
                     con, idPersona,
-                    SeguridadContrasenas.generarHash(nueva)
+                    empleado.getHashContrasena()
             );
         });
     }

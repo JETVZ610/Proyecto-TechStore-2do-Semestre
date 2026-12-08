@@ -301,15 +301,14 @@ public class ClienteOnlineDAO {
                     con, idPersona, true
             );
 
-            if (cliente == null
-                    || !cliente.validarCredenciales(actual)) {
+            if (cliente == null || !cliente.cambiarContrasena(actual, nueva)) {
 
                 return false;
             }
 
             return actualizarContrasena(
                     con, idPersona,
-                    SeguridadContrasenas.generarHash(nueva)
+                    cliente.getHashContrasena()
             );
         });
     }

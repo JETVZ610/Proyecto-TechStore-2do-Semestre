@@ -27,6 +27,8 @@ public class ClienteOnline extends Cliente implements Desactivable, Autenticable
 
     public boolean puedeComprarEnLinea() {return activo;}
 
+    public String getHashContrasena() {return contrasena;}
+
     @Override
     public boolean validarCredenciales(String contrasena) {
         return activo && SeguridadContrasenas.verificar(
