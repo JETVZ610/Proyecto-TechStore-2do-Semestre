@@ -10,7 +10,6 @@ import bitybyte.modelo.personas.Ciudad;
 import bitybyte.modelo.personas.Direccion;
 import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.sesion.Sesion;
-import bitybyte.utilidades.CargadorImagenes;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BotonDegradado;
 import bitybyte.vista.componentes.BotonVisual;
@@ -23,7 +22,6 @@ import java.awt.*;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 
 class DialogoConfirmarPedido extends JDialog {
@@ -312,11 +310,10 @@ class DialogoConfirmarPedido extends JDialog {
         ButtonGroup grupo = new ButtonGroup();
         List<Metodo> disponibles = metodos.stream()
                 .filter(metodo -> !"efectivo".equalsIgnoreCase(metodo.nombre().strip()))
-                .sorted(Comparator.comparing(IconoPago::de))
+                .sorted(Comparator.comparing(OpcionPago.Imagen::de))
                 .toList();
         for (Metodo metodo : disponibles) {
-            IconoPago icono = IconoPago.de(metodo);
-            OpcionPago opcion = new OpcionPago(icono == IconoPago.OTRO ? metodo.nombre() : icono.etiqueta, icono);
+            OpcionPago opcion = new OpcionPago(metodo, paleta, false);
             opcion.addActionListener(e -> {
                 metodoSeleccionado = metodo;
                 actualizarControles();
@@ -332,79 +329,6 @@ class DialogoConfirmarPedido extends JDialog {
         }
         opcionesPago.revalidate();
         opcionesPago.repaint();
-    }
-
-    private class OpcionPago extends JToggleButton {
-        OpcionPago(String texto, IconoPago icono) {
-            super(texto, icono);
-            setFont(Tema.fuenteInter(14));
-            setForeground(paleta.texto());
-            setContentAreaFilled(false);
-            setBorderPainted(false);
-            setRolloverEnabled(true);
-            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            setPreferredSize(new Dimension(130, 132));
-            setVerticalAlignment(SwingConstants.CENTER);
-            setVerticalTextPosition(SwingConstants.BOTTOM);
-            setHorizontalTextPosition(SwingConstants.CENTER);
-            setIconTextGap(7);
-        }
-
-        @Override
-        protected void paintComponent(Graphics g) {
-            if (isSelected() || (isEnabled() && (getModel().isRollover() || hasFocus()))) {
-                Graphics2D dibujo = (Graphics2D) g.create();
-                dibujo.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                Color acento = paleta.textoHover();
-                dibujo.setColor(new Color(acento.getRed(), acento.getGreen(), acento.getBlue(),
-                        isSelected() ? 44 : 20));
-                dibujo.fillRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 13, 13);
-                dibujo.setColor(acento);
-                dibujo.drawRoundRect(1, 1, getWidth() - 3, getHeight() - 3, 13, 13);
-                dibujo.dispose();
-            }
-            super.paintComponent(g);
-        }
-    }
-
-    private enum IconoPago implements Icon {
-        DEBITO("Débito", "debito.png", 100),
-        CREDITO("Crédito", "credito.png", 100),
-        TRANSFERENCIA("Transferencia", "transferencia.png", 100),
-        PAYPAL("Paypal", "paypal.png", 88),
-        DEUNA("DeUna", "deuna.png", 84),
-        OTRO("Pago", null, 0);
-
-        private final String etiqueta;
-        private final ImageIcon imagen;
-
-        IconoPago(String etiqueta, String archivo, int tamaño) {
-            this.etiqueta = etiqueta;
-            imagen = archivo == null ? null : CargadorImagenes.cargar("imagenes/pagos/" + archivo, tamaño, tamaño);
-        }
-
-        static IconoPago de(Metodo metodo) {
-            return switch (metodo.nombre().strip().toLowerCase(Locale.ROOT)) {
-                case "tarjeta de débito", "tarjeta de debito", "débito", "debito" -> DEBITO;
-                case "tarjeta de crédito", "tarjeta de credito", "crédito", "credito" -> CREDITO;
-                case "transferencia bancaria", "transferencia" -> TRANSFERENCIA;
-                case "paypal" -> PAYPAL;
-                case "deuna" -> DEUNA;
-                default -> OTRO;
-            };
-        }
-
-        @Override public int getIconWidth() { return 108; }
-        @Override public int getIconHeight() { return 100; }
-
-        @Override
-        public void paintIcon(Component componente, Graphics dibujo, int x, int y) {
-            if (imagen != null) {
-                imagen.paintIcon(componente, dibujo,
-                        x + (getIconWidth() - imagen.getIconWidth()) / 2,
-                        y + (getIconHeight() - imagen.getIconHeight()) / 2);
-            }
-        }
     }
 
     private void confirmar() {

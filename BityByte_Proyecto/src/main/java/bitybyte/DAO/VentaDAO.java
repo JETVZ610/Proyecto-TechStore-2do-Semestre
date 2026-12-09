@@ -86,7 +86,15 @@ public class VentaDAO {
     }
 
     VentaHistorica consultarDetallePedido(Connection con, int idVenta) throws SQLException {
-        String sql = CONSULTA_HISTORIAL + " WHERE pe.ID_Venta = ?" + ORDEN_HISTORIAL;
+        return consultarDetalle(con, idVenta, " WHERE pe.ID_Venta = ?");
+    }
+
+    VentaHistorica consultarDetalleLocal(Connection con, int idVenta) throws SQLException {
+        return consultarDetalle(con, idVenta, " WHERE vl.ID_Venta = ?");
+    }
+
+    private VentaHistorica consultarDetalle(Connection con, int idVenta, String condicionModalidad) throws SQLException {
+        String sql = CONSULTA_HISTORIAL + condicionModalidad + ORDEN_HISTORIAL;
         try (PreparedStatement ps = con.prepareStatement(sql)) {
             ps.setInt(1, idVenta);
             try (ResultSet rs = ps.executeQuery()) {

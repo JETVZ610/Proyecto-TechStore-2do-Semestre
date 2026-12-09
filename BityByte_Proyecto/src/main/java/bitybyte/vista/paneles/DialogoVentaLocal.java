@@ -12,11 +12,14 @@ import bitybyte.modelo.personas.Persona;
 import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.componentes.BotonVisual;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
+import java.awt.event.KeyEvent;
 import java.text.ParseException;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -24,41 +27,49 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
+import static bitybyte.vista.paneles.EstiloGestionEmpleado.ALTO_FILTRO;
+import static bitybyte.vista.paneles.EstiloGestionEmpleado.boton;
+
 class DialogoVentaLocal extends JDialog {
 
     private final Sesion sesion;
     private final Persona cliente;
+    private final boolean oscuro;
     private final VentaLocalDAO ventaDAO = new VentaLocalDAO();
     private final JComboBox<Articulo> cmbProductos = new JComboBox<>();
-    private final JComboBox<Metodo> cmbMetodos = new JComboBox<>();
+    private final JPanel tarjetasPago = new JPanel(new GridLayout(1, 0, 8, 0));
     private final JSpinner cantidad = new JSpinner(new SpinnerNumberModel(1, 1, Integer.MAX_VALUE, 1));
-    private final JButton btnAgregar = new JButton("Agregar o actualizar");
-    private final JButton btnRetirar = new JButton("Retirar línea");
-    private final JButton btnActualizar = new JButton("Actualizar datos");
-    private final JButton btnCancelar = new JButton("Cancelar");
-    private final JButton btnConfirmar = new JButton("Confirmar venta");
-    private final JLabel lblTotales = new JLabel(" ");
+    private final JButton btnAgregar = boton("Agregar o Actualizar", false, 221);
+    private final JButton btnRetirar = boton("Retirar Línea", false, 150);
+    private final JButton btnActualizar = new BotonVisual("Actualizar");
+    private final JButton btnCancelar = boton("Cancelar", false, 133);
+    private final JButton btnConfirmar = boton("Confirmar Venta", true, 200);
+    private final JLabel subtotal = new JLabel("—");
+    private final JLabel etiquetaIva = new JLabel("IVA");
+    private final JLabel impuesto = new JLabel("—");
+    private final JLabel total = new JLabel("—");
     private final JLabel lblMensaje = new JLabel(" ");
-    private final DefaultTableModel modelo = new DefaultTableModel(
-            new String[]{"ID", "Producto", "Cantidad", "Precio unitario", "Subtotal"}, 0) {
-        @Override
-        public boolean isCellEditable(int fila, int columna) { return false; }
-    };
+    private final EstiloGestionEmpleado.ModeloTabla modelo = new EstiloGestionEmpleado.ModeloTabla(
+            "ID", "Producto", "Cantidad", "Precio unitario", "Subtotal");
     private final JTable tabla = new JTable(modelo);
     private final Map<Integer, Linea> lineas = new LinkedHashMap<>();
     private List<Linea> filas = List.of();
     private IVA iva;
+    private Metodo metodoSeleccionado;
     private boolean ocupado;
     private boolean requiereActualizar;
     private Comprobante venta;
 
-    DialogoVentaLocal(Window ventana, Sesion sesion, Persona cliente) {
-        super(ventana, "Venta presencial", ModalityType.APPLICATION_MODAL);
+    DialogoVentaLocal(Window ventana, Sesion sesion, Persona cliente, boolean oscuro) {
+        super(ventana, "Nueva Venta", ModalityType.APPLICATION_MODAL);
         this.sesion = sesion;
         this.cliente = cliente;
+        this.oscuro = oscuro;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         configurarVista();
-        setSize(Math.min(850, ventana.getWidth()), Math.min(560, ventana.getHeight()));
+        Rectangle pantalla = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        setMinimumSize(new Dimension(Math.min(690, pantalla.width), Math.min(595, pantalla.height)));
+        setSize(Math.min(900, pantalla.width), Math.min(710, pantalla.height));
         setLocationRelativeTo(ventana);
     }
 
@@ -70,64 +81,112 @@ class DialogoVentaLocal extends JDialog {
 
     private void configurarVista() {
         JPanel fondo = new JPanel(new BorderLayout(0, 12));
-        fondo.setBackground(Tema.FONDO);
-        fondo.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
-
-        JTextField comprador = new JTextField(cliente.obtenerNombreCompleto() + " · " + cliente.getCedula());
+        fondo.setBorder(BorderFactory.createEmptyBorder(16, 22, 16, 22));
+        JTextField comprador = new JTextField(cliente.obtenerNombreCompleto());
+        JTextField cedula = new JTextField(cliente.getCedula());
         comprador.setEditable(false);
+        cedula.setEditable(false);
+        comprador.getAccessibleContext().setAccessibleName("Cliente");
+        cedula.getAccessibleContext().setAccessibleName("Cédula");
         JPanel encabezado = new JPanel(new BorderLayout(0, 8));
         encabezado.setOpaque(false);
-        encabezado.add(comprador, BorderLayout.NORTH);
-
-        JPanel seleccion = new JPanel(new BorderLayout(8, 0));
+        encabezado.add(EstiloGestionEmpleado.encabezado("Nueva Venta", btnActualizar), BorderLayout.NORTH);
+        JPanel camposCliente = new JPanel(new MigLayout("insets 0, fillx, wrap 2, gap 10 4",
+                "[grow,fill][210!,fill]"));
+        camposCliente.setOpaque(false);
+        JPanel seleccion = new JPanel(new MigLayout("insets 0, fillx, wrap 3, gap 12 4",
+                "[grow,fill][86!,fill][221!,fill]", "[][center]"));
         seleccion.setOpaque(false);
-        seleccion.add(cmbProductos, BorderLayout.CENTER);
-        JPanel unidades = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        unidades.setOpaque(false);
-        unidades.add(new JLabel("Cantidad"));
-        cantidad.setPreferredSize(new Dimension(85, 30));
-        unidades.add(cantidad);
-        unidades.add(btnAgregar);
-        seleccion.add(unidades, BorderLayout.EAST);
-        encabezado.add(seleccion, BorderLayout.CENTER);
+        JLabel nombreCliente = new JLabel("Cliente");
+        nombreCliente.setLabelFor(comprador);
+        JLabel numeroCedula = new JLabel("Cédula");
+        numeroCedula.setLabelFor(cedula);
+        camposCliente.add(nombreCliente);
+        camposCliente.add(numeroCedula);
+        camposCliente.add(comprador, "wmin 0, " + ALTO_FILTRO);
+        camposCliente.add(cedula, ALTO_FILTRO);
+        JLabel producto = new JLabel("Producto");
+        producto.setLabelFor(cmbProductos);
+        JLabel etiquetaCantidad = new JLabel("Cantidad");
+        etiquetaCantidad.setLabelFor(cantidad);
+        seleccion.add(producto);
+        seleccion.add(etiquetaCantidad, "wrap");
+        seleccion.add(cmbProductos, "growx, wmin 0, " + ALTO_FILTRO);
+        seleccion.add(cantidad, "w 86!, " + ALTO_FILTRO);
+        seleccion.add(btnAgregar, "w 221!, h 48!");
+        JPanel camposVenta = new JPanel(new BorderLayout(0, 8));
+        camposVenta.setOpaque(false);
+        camposVenta.add(camposCliente, BorderLayout.NORTH);
+        camposVenta.add(seleccion, BorderLayout.CENTER);
+        encabezado.add(camposVenta, BorderLayout.CENTER);
         fondo.add(encabezado, BorderLayout.NORTH);
 
-        tabla.setRowHeight(32);
-        tabla.setFillsViewportHeight(true);
-        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tabla.getColumnModel().getColumn(1).setPreferredWidth(190);
-        fondo.add(new JScrollPane(tabla), BorderLayout.CENTER);
-
-        JPanel pago = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        EstiloGestionEmpleado.configurarTabla(tabla, () -> oscuro, new int[]{64, 248, 82, 125, 123},
+                columna -> switch (columna) {
+                    case 2 -> SwingConstants.CENTER;
+                    case 3, 4 -> SwingConstants.RIGHT;
+                    default -> SwingConstants.LEFT;
+                });
+        JScrollPane scroll = new JScrollPane(tabla);
+        JPanel cuadro = PanelInventario.tablaAjustable(tabla, scroll);
+        EstiloGestionEmpleado.aplicarTemaTabla(tabla, scroll, cuadro, oscuro);
+        JPanel pago = new JPanel(new BorderLayout(0, 5));
         pago.setOpaque(false);
-        pago.add(new JLabel("Método de pago simulado"));
-        pago.add(cmbMetodos);
+        JLabel metodo = new JLabel("Método de pago");
+        metodo.setFont(Tema.FUENTE_SUBTITULO);
+        tarjetasPago.getAccessibleContext().setAccessibleName("Métodos de pago");
+        tarjetasPago.setOpaque(false);
+        JScrollPane scrollPago = new JScrollPane(tarjetasPago, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        scrollPago.setBorder(BorderFactory.createEmptyBorder());
+        scrollPago.setOpaque(false);
+        scrollPago.getViewport().setOpaque(false);
+        scrollPago.getHorizontalScrollBar().setUnitIncrement(24);
+        scrollPago.setPreferredSize(new Dimension(0, 99));
+        pago.add(metodo, BorderLayout.NORTH);
+        pago.add(scrollPago, BorderLayout.CENTER);
 
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        JPanel cuerpo = new JPanel(new BorderLayout(0, 12));
+        cuerpo.setOpaque(false);
+        cuerpo.add(cuadro, BorderLayout.CENTER);
+        cuerpo.add(pago, BorderLayout.SOUTH);
+        fondo.add(cuerpo, BorderLayout.CENTER);
+
+        JPanel totales = new JPanel(new MigLayout("insets 0, wrap 2, gap 10 3", "[][right]"));
+        totales.setOpaque(false);
+        totales.add(new JLabel("Subtotal"));
+        totales.add(subtotal);
+        totales.add(etiquetaIva);
+        totales.add(impuesto);
+        JLabel etiquetaTotal = new JLabel("Total");
+        etiquetaTotal.setFont(Tema.FUENTE_NEGRITA);
+        total.setFont(Tema.FUENTE_NEGRITA);
+        totales.add(etiquetaTotal);
+        totales.add(total);
+        JPanel acciones = new JPanel(new MigLayout("insets 0, fillx, gapx 8",
+                "[grow][116:150,fill][112:133,fill][164:200,fill]", "[center]"));
         acciones.setOpaque(false);
-        acciones.add(btnActualizar);
-        acciones.add(btnRetirar);
-        acciones.add(btnCancelar);
-        Tema.aplicarBotonPrincipal(btnConfirmar);
-        acciones.add(btnConfirmar);
+        acciones.add(totales, "alignx left");
+        String altoBoton = "wmin 0, h " + EstiloGestionEmpleado.ALTO_ACCION_TABLA + "!";
+        acciones.add(btnRetirar, altoBoton);
+        acciones.add(btnCancelar, altoBoton);
+        acciones.add(btnConfirmar, altoBoton);
 
-        JPanel pie = new JPanel();
-        pie.setLayout(new BoxLayout(pie, BoxLayout.Y_AXIS));
+        JPanel pie = new JPanel(new BorderLayout(0, 6));
         pie.setOpaque(false);
-        pago.setAlignmentX(Component.LEFT_ALIGNMENT);
-        lblTotales.setAlignmentX(Component.LEFT_ALIGNMENT);
-        lblTotales.setFont(Tema.FUENTE_NEGRITA);
         lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        acciones.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pie.add(pago);
-        pie.add(lblTotales);
-        pie.add(acciones);
-        pie.add(lblMensaje);
+        pie.add(lblMensaje, BorderLayout.NORTH);
+        pie.add(acciones, BorderLayout.CENTER);
         fondo.add(pie, BorderLayout.SOUTH);
+        EstiloGestionEmpleado.aplicarTema(fondo, oscuro);
         setContentPane(fondo);
+        getRootPane().registerKeyboardAction(e -> {
+            if (btnCancelar.isEnabled()) {
+                dispose();
+            }
+        }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
 
         cmbProductos.addActionListener(e -> seleccionarProducto());
-        cmbMetodos.addActionListener(e -> actualizarControles());
         tabla.getSelectionModel().addListSelectionListener(e -> seleccionarLinea());
         btnAgregar.addActionListener(e -> agregar());
         btnRetirar.addActionListener(e -> retirar());
@@ -144,12 +203,7 @@ class DialogoVentaLocal extends JDialog {
 
     private void mostrarDatos(DatosVenta datos) {
         iva = datos.iva();
-        Metodo anterior = (Metodo) cmbMetodos.getSelectedItem();
-        cmbMetodos.setModel(new DefaultComboBoxModel<>(datos.metodos().toArray(Metodo[]::new)));
-        cmbMetodos.setSelectedIndex(-1);
-        if (anterior != null && datos.metodos().contains(anterior)) {
-            cmbMetodos.setSelectedItem(anterior);
-        }
+        mostrarMetodos(datos.metodos());
 
         Map<Integer, Linea> actualizadas = new LinkedHashMap<>();
         for (Articulo articulo : datos.articulos()) {
@@ -171,8 +225,31 @@ class DialogoVentaLocal extends JDialog {
         } else if (datos.articulos().isEmpty() || datos.metodos().isEmpty()) {
             mensaje("Para vender se requieren productos con stock y un método de pago.", Tema.ADVERTENCIA);
         } else {
-            mensaje("Selecciona los productos y el método de pago.", Tema.TEXTO_SECUNDARIO);
+            mensaje(" ", Tema.TEXTO_SECUNDARIO);
         }
+    }
+
+    private void mostrarMetodos(List<Metodo> metodos) {
+        Metodo anterior = metodoSeleccionado;
+        metodoSeleccionado = null;
+        tarjetasPago.removeAll();
+        ButtonGroup grupo = new ButtonGroup();
+        List<Metodo> ordenados = metodos.stream().sorted(Comparator.comparing(OpcionPago.Imagen::de)).toList();
+        for (Metodo metodo : ordenados) {
+            OpcionPago opcion = new OpcionPago(metodo, Tema.paletaAcceso(oscuro), true);
+            grupo.add(opcion);
+            if (anterior != null && anterior.id() == metodo.id()) {
+                opcion.setSelected(true);
+                metodoSeleccionado = metodo;
+            }
+            opcion.addActionListener(e -> {
+                metodoSeleccionado = metodo;
+                actualizarControles();
+            });
+            tarjetasPago.add(opcion);
+        }
+        tarjetasPago.revalidate();
+        tarjetasPago.repaint();
     }
 
     private void seleccionarProducto() {
@@ -211,7 +288,7 @@ class DialogoVentaLocal extends JDialog {
             }
             lineas.put(articulo.id(), new Linea(articulo.id(), articulo.nombre(), unidades, articulo.precio()));
             mostrarLineas();
-            mensaje("Línea actualizada.", Tema.TEXTO_SECUNDARIO);
+            mensaje(" ", Tema.TEXTO_SECUNDARIO);
         } catch (ParseException e) {
             mensaje("Ingresa una cantidad entera mayor que cero.", Tema.ERROR);
         }
@@ -227,30 +304,28 @@ class DialogoVentaLocal extends JDialog {
 
     private void mostrarLineas() {
         tabla.clearSelection();
-        modelo.setRowCount(0);
         filas = List.copyOf(lineas.values());
-        for (Linea linea : filas) {
-            modelo.addRow(new Object[]{linea.idProducto(), linea.producto(), linea.cantidad(),
-                    "$" + linea.precio().toPlainString(), "$" + linea.subtotal().toPlainString()});
+        modelo.mostrar(filas.stream().map(linea -> new Object[]{linea.idProducto(), linea.producto(), linea.cantidad(),
+                PanelCompras.moneda(linea.precio()), PanelCompras.moneda(linea.subtotal())}).toList());
+        if (iva != null) {
+            Importes importes = VentaDAO.calcularImportes(filas, iva.porcentaje());
+            subtotal.setText(PanelCompras.moneda(importes.subtotal()));
+            etiquetaIva.setText("IVA (" + iva.porcentaje().toPlainString() + " %)");
+            impuesto.setText(PanelCompras.moneda(importes.iva()));
+            total.setText(PanelCompras.moneda(importes.total()));
         }
-        lblTotales.setText(iva == null ? " " : resumen());
         actualizarControles();
     }
 
-    private String resumen() {
-        Importes importes = VentaDAO.calcularImportes(filas, iva.porcentaje());
-        return "Subtotal $" + importes.subtotal().toPlainString() + "    IVA ("
-                + iva.porcentaje().toPlainString() + "%) $" + importes.iva().toPlainString()
-                + "    Total $" + importes.total().toPlainString();
-    }
-
     private void confirmar() {
-        Metodo metodo = (Metodo) cmbMetodos.getSelectedItem();
+        Metodo metodo = metodoSeleccionado;
         if (metodo == null || filas.isEmpty()) {
             return;
         }
-        if (JOptionPane.showConfirmDialog(this, "¿Confirmar el pago simulado mediante " + metodo.nombre()
-                + "?\n" + resumen(), "Confirmar venta", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+        JTextArea resumen = EstiloGestionEmpleado.texto("¿Confirmar el pago mediante " + metodo.nombre()
+                + "?\n\nSubtotal: " + subtotal.getText() + "\n" + etiquetaIva.getText() + ": " + impuesto.getText()
+                + "\nTotal: " + total.getText(), 40);
+        if (!EstiloGestionEmpleado.confirmar(this, "Confirmar Venta", resumen, "Confirmar", oscuro)) {
             return;
         }
 
@@ -304,8 +379,7 @@ class DialogoVentaLocal extends JDialog {
 
     private void mensaje(String texto, Color color) {
         lblMensaje.setText(texto);
-        lblMensaje.setForeground(color);
-        lblMensaje.setToolTipText(texto);
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(color, oscuro));
     }
 
     private void actualizarControles() {
@@ -314,10 +388,12 @@ class DialogoVentaLocal extends JDialog {
         cmbProductos.setEnabled(disponible && hayProducto);
         cantidad.setEnabled(disponible && hayProducto);
         btnAgregar.setEnabled(disponible && hayProducto);
-        cmbMetodos.setEnabled(disponible && cmbMetodos.getItemCount() > 0);
+        for (Component tarjeta : tarjetasPago.getComponents()) {
+            tarjeta.setEnabled(disponible);
+        }
         btnRetirar.setEnabled(!ocupado && tabla.getSelectedRow() >= 0);
         btnActualizar.setEnabled(!ocupado);
         btnCancelar.setEnabled(!ocupado || getDefaultCloseOperation() == DISPOSE_ON_CLOSE);
-        btnConfirmar.setEnabled(disponible && !filas.isEmpty() && cmbMetodos.getSelectedItem() != null);
+        btnConfirmar.setEnabled(disponible && !filas.isEmpty() && metodoSeleccionado != null);
     }
 }

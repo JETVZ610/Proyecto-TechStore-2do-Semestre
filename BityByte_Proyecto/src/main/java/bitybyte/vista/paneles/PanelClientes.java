@@ -4,383 +4,393 @@ import bitybyte.DAO.CiudadDAO;
 import bitybyte.DAO.ClienteDAO;
 import bitybyte.DAO.ClienteDAO.Consulta;
 import bitybyte.DAO.EmpleadoDAO;
-import bitybyte.DAO.VentaLocalDAO;
 import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.personas.Ciudad;
 import bitybyte.modelo.personas.Persona;
-import bitybyte.modelo.ventas.TasaIVA.Importes;
 import bitybyte.sesion.Sesion;
-import bitybyte.utilidades.Tema;
 import bitybyte.utilidades.FacturaPDF.Datos;
-import bitybyte.vista.componentes.BotonVisual;
+import bitybyte.utilidades.Tema;
+import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.util.ArrayList;
 import java.util.List;
-import java.time.format.DateTimeFormatter;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
-public class PanelClientes extends JPanel {
+import static bitybyte.vista.paneles.EstiloGestionEmpleado.ALTO_FILTRO;
+import static bitybyte.vista.paneles.EstiloGestionEmpleado.boton;
 
-    private static final DateTimeFormatter FECHA_VENTA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+public class PanelClientes extends JPanel {
     private final Sesion sesion;
+    private final Consumer<String> alAbrirHistorial;
     private final ClienteDAO clienteDAO = new ClienteDAO();
-    private final JTextField txtCedula = new JTextField(15);
-    private final JButton btnBuscar = new JButton("Buscar por cédula");
-    private final JButton btnTodos = new BotonVisual("Ver todos");
-    private final JButton btnRegistrar = new JButton("Registrar cliente");
-    private final JButton btnVenta = new JButton("Nueva venta");
-    private final JButton btnHistorial = new JButton("Historial de ventas");
-    private final JTextArea ficha = new JTextArea();
+    private final JTextField txtCedula = new JTextField();
+    private final JButton btnTodos = boton("Ver Todos", false, 124);
+    private final JButton btnRegistrar = boton("Registrar Cliente", true, 200);
+    private final JButton btnVenta = boton("Nueva Venta", true, 218);
+    private final JButton btnHistorial = boton("Historial de Ventas", false, 222);
+    private final JTextArea ficha = new JTextArea(9, 24);
     private final JLabel lblMensaje = new JLabel(" ");
-    private final DefaultTableModel modeloClientes = new DefaultTableModel(
-            new String[]{"Cédula", "Cliente", "Correo electrónico"}, 0) {
-        @Override public boolean isCellEditable(int fila, int columna) { return false; }
+    private final EstiloGestionEmpleado.ModeloTabla modelo = new EstiloGestionEmpleado.ModeloTabla(
+            "Cédula", "Cliente", "Correo Electrónico");
+    private String mensajeTabla = "";
+    private final JTable tabla = new JTable(modelo) {
+        @Override protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (getRowCount() == 0 && !mensajeTabla.isEmpty()) {
+                Graphics2D dibujo = (Graphics2D) g.create();
+                dibujo.setFont(Tema.FUENTE_PEQUENA);
+                dibujo.setColor(Tema.paletaAcceso(oscuro).textoSecundario());
+                dibujo.drawString(mensajeTabla, 12, dibujo.getFontMetrics().getAscent() + 12);
+                dibujo.dispose();
+            }
+        }
     };
-    private final JTable tablaClientes = new JTable(modeloClientes);
+    private final JScrollPane scrollTabla = new JScrollPane(tabla);
+    private final JPanel cuadroTabla = PanelInventario.tablaAjustable(tabla, scrollTabla);
+    private final JPanel cuadroDetalle = new PanelInventario.Superficie();
+    private final JScrollPane scrollDetalle = new JScrollPane(ficha);
     private List<Persona> clientes = List.of();
-    private Consulta consulta;
+    private Consulta altaPendiente;
+    private String cedulaSinCliente;
+    private boolean cargado;
     private boolean ocupado;
     private boolean guardando;
+    private boolean oscuro;
+    private Color tipoMensaje = Tema.TEXTO_SECUNDARIO;
 
-    public PanelClientes(Sesion sesion) {
+    public PanelClientes(Sesion sesion, boolean oscuro, Consumer<String> alAbrirHistorial) {
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.REGISTRAR_VENTA_LOCAL)) {
             throw new IllegalArgumentException("Se requiere un empleado autorizado.");
         }
-
         this.sesion = sesion;
-        setLayout(new BorderLayout(0, 16));
-        setBackground(Tema.FONDO);
-        setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        this.alAbrirHistorial = alAbrirHistorial;
+        setLayout(new BorderLayout(0, 12));
+        setBorder(BorderFactory.createEmptyBorder(20, 30, 18, 30));
         inicializarComponentes();
-        limpiarConsulta();
+        aplicarTema(oscuro);
+        actualizarControles();
     }
 
     private void inicializarComponentes() {
-        JLabel titulo = new JLabel("Clientes");
-        titulo.setFont(Tema.FUENTE_TITULO);
-        JPanel busqueda = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        busqueda.setOpaque(false);
-        JLabel cedula = new JLabel("Cédula");
-        cedula.setLabelFor(txtCedula);
-        busqueda.add(cedula);
-        busqueda.add(txtCedula);
-        busqueda.add(btnBuscar);
-        busqueda.add(btnTodos);
-        JPanel encabezado = new JPanel(new BorderLayout(0, 10));
+        JPanel encabezado = new JPanel(new BorderLayout(0, 8));
         encabezado.setOpaque(false);
+        JPanel titulo = PanelInventario.titulo("Clientes");
+        titulo.add(btnVenta, BorderLayout.EAST);
         encabezado.add(titulo, BorderLayout.NORTH);
-        encabezado.add(busqueda, BorderLayout.SOUTH);
+
+        JPanel busqueda = new JPanel(new MigLayout("insets 0, fillx, gap 10", "[0:360:480,grow,fill][]"));
+        busqueda.setOpaque(false);
+        txtCedula.putClientProperty("JTextField.placeholderText", "Buscar cliente por cédula...");
+        txtCedula.getAccessibleContext().setAccessibleName("Buscar cliente por cédula");
+        busqueda.add(txtCedula, "wmin 0, " + ALTO_FILTRO);
+        busqueda.add(btnTodos, ALTO_FILTRO);
+        encabezado.add(busqueda, BorderLayout.CENTER);
         add(encabezado, BorderLayout.NORTH);
 
+        EstiloGestionEmpleado.configurarTabla(tabla, () -> oscuro, new int[]{110, 155, 190},
+                columna -> SwingConstants.LEFT);
+        tabla.setAutoCreateRowSorter(true);
+        modelo.addTableModelListener(e -> cuadroTabla.revalidate());
+        cuadroDetalle.setLayout(new BorderLayout(0, 8));
+        cuadroDetalle.setBorder(BorderFactory.createEmptyBorder(14, 15, 17, 18));
+        JLabel tituloDetalle = new JLabel("Detalle de Cliente");
+        tituloDetalle.setFont(Tema.FUENTE_SUBTITULO);
+        cuadroDetalle.add(tituloDetalle, BorderLayout.NORTH);
         ficha.setEditable(false);
+        ficha.setFocusable(false);
         ficha.setLineWrap(true);
         ficha.setWrapStyleWord(true);
         ficha.setFont(Tema.FUENTE_NORMAL);
-        ficha.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
-        JScrollPane scroll = new JScrollPane(ficha);
-        scroll.setBorder(BorderFactory.createLineBorder(Tema.BORDE));
-        tablaClientes.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tablaClientes.setRowHeight(29);
-        tablaClientes.setAutoCreateRowSorter(true);
-        JScrollPane listado = new JScrollPane(tablaClientes);
-        listado.setPreferredSize(new Dimension(480, 0));
-        JSplitPane cuerpo = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, listado, scroll);
-        cuerpo.setResizeWeight(.58);
-        cuerpo.setBorder(BorderFactory.createEmptyBorder());
-        add(cuerpo, BorderLayout.CENTER);
+        ficha.setOpaque(false);
+        scrollDetalle.setBorder(BorderFactory.createEmptyBorder());
+        scrollDetalle.getVerticalScrollBar().setUnitIncrement(18);
+        cuadroDetalle.add(scrollDetalle);
 
-        JPanel pie = new JPanel(new BorderLayout(10, 0));
-        pie.setOpaque(false);
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        Tema.aplicarBotonPrincipal(btnRegistrar);
-        pie.add(lblMensaje, BorderLayout.CENTER);
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
-        acciones.setOpaque(false);
-        acciones.add(btnRegistrar);
-        acciones.add(btnHistorial);
-        acciones.add(btnVenta);
-        pie.add(acciones, BorderLayout.EAST);
-        add(pie, BorderLayout.SOUTH);
+        JPanel columnas = new JPanel(new MigLayout("insets 0, fill, gap 14",
+                "[0:0,grow 62,fill][0:0,grow 38,fill]", "[grow,fill]"));
+        columnas.setOpaque(false);
+        columnas.add(cuadroTabla, "grow, wmin 0, hmax inf");
+        columnas.add(cuadroDetalle, "grow, wmin 0, hmax inf");
+        add(columnas, BorderLayout.CENTER);
+        add(EstiloGestionEmpleado.filaAcciones(lblMensaje, btnHistorial, btnRegistrar), BorderLayout.SOUTH);
 
-        btnBuscar.addActionListener(e -> buscar());
         btnTodos.addActionListener(e -> {
             txtCedula.setText("");
-            cargar();
+            cargarTodos();
         });
-        txtCedula.addActionListener(e -> buscar());
+        txtCedula.addActionListener(e -> buscar(false));
         btnRegistrar.addActionListener(e -> registrar());
         btnVenta.addActionListener(e -> abrirVenta());
         btnHistorial.addActionListener(e -> abrirHistorial());
-        tablaClientes.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting() && !ocupado && tablaClientes.getSelectedRow() >= 0) {
-                Persona persona = clientes.get(tablaClientes.convertRowIndexToModel(tablaClientes.getSelectedRow()));
-                txtCedula.setText(persona.getCedula());
-                mostrarConsulta(new Consulta(persona, true));
-                mostrarMensaje("Cliente registrado.", Tema.TEXTO_SECUNDARIO);
+        tabla.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                mostrarDetalle();
+                actualizarControles();
             }
         });
         txtCedula.getDocument().addDocumentListener(new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) { limpiarConsulta(); }
-            @Override
-            public void removeUpdate(DocumentEvent e) { limpiarConsulta(); }
-            @Override
-            public void changedUpdate(DocumentEvent e) { limpiarConsulta(); }
+            @Override public void insertUpdate(DocumentEvent e) { invalidarAlta(); }
+            @Override public void removeUpdate(DocumentEvent e) { invalidarAlta(); }
+            @Override public void changedUpdate(DocumentEvent e) { invalidarAlta(); }
         });
     }
 
-    public void cargar() {
+    public void aplicarTema(boolean oscuro) {
+        this.oscuro = oscuro;
+        EstiloGestionEmpleado.aplicarTema(this, oscuro);
+        EstiloGestionEmpleado.aplicarTemaTabla(tabla, scrollTabla, cuadroTabla, oscuro);
+        Color fondo = Color.decode(oscuro ? "#282D35" : "#E4E4E4");
+        cuadroDetalle.setBackground(fondo);
+        scrollDetalle.getViewport().setBackground(fondo);
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(tipoMensaje, oscuro));
+        repaint();
+    }
+
+    public void abrir() {
+        if (!cargado) {
+            cargarTodos();
+        }
+    }
+
+    private void cargarTodos() {
         if (ocupado) {
             return;
         }
-        mostrarMensaje("Cargando clientes...", Tema.TEXTO_SECUNDARIO);
+        invalidarAlta();
+        mostrarMensaje("Cargando clientes…", Tema.TEXTO_SECUNDARIO);
         ejecutar(() -> {
             new EmpleadoDAO().verificarPermiso(sesion.getIdPersona(), OperacionEmpleado.REGISTRAR_VENTA_LOCAL);
             return clienteDAO.listar().stream().map(cliente -> cliente.getPersona()).toList();
         }, lista -> {
-            clientes = lista;
-            tablaClientes.clearSelection();
-            modeloClientes.setRowCount(0);
-            for (Persona persona : clientes) {
-                modeloClientes.addRow(new Object[]{persona.getCedula(), persona.obtenerNombreCompleto(),
-                        persona.getCorreoElectronico()});
-            }
-            mostrarMensaje(clientes.size() + " clientes registrados.", Tema.TEXTO_SECUNDARIO);
-        }, mensaje -> {
-            clientes = List.of();
-            modeloClientes.setRowCount(0);
-            limpiarConsulta();
-            mostrarMensaje(mensaje, Tema.ERROR);
+            cargado = true;
+            mostrarClientes(lista, "No hay clientes registrados.");
+            mostrarMensaje(lista.size() + " clientes registrados.", Tema.TEXTO_SECUNDARIO);
+        }, error -> {
+            cargado = false;
+            mostrarClientes(List.of(), "");
+            mostrarMensaje(error, Tema.ERROR);
         }, "No fue posible listar los clientes.", false);
     }
 
-    private void abrirVenta() {
-        Persona comprador = consulta.persona();
-        DialogoVentaLocal dialogo = new DialogoVentaLocal(
-                SwingUtilities.getWindowAncestor(this), sesion, comprador);
-        Comprobante comprobante = dialogo.abrir();
-        if (comprobante != null) {
-            mostrarMensaje("Venta #" + comprobante.venta() + " confirmada.", Tema.EXITO);
-            mostrarComprobantes(comprador, List.of(new Datos(comprobante, comprador.obtenerNombreCompleto(),
-                    comprador.getCedula(), "Venta presencial", null, "Pagado",
-                    null, null, sesion.getNombreCompleto())), "Venta confirmada");
-        }
+    private void mostrarClientes(List<Persona> lista, String sinResultados) {
+        tabla.clearSelection();
+        clientes = lista;
+        mensajeTabla = sinResultados;
+        modelo.mostrar(lista.stream().map(persona -> new Object[]{persona.getCedula(),
+                persona.obtenerNombreCompleto(), persona.getCorreoElectronico()}).toList());
+        mostrarDetalle();
+        tabla.repaint();
     }
 
-    private void abrirHistorial() {
-        Persona comprador = consulta.persona();
-        mostrarMensaje("Cargando ventas presenciales...", Tema.TEXTO_SECUNDARIO);
-        ejecutar(() -> new VentaLocalDAO().listarHistorialDetallado(comprador.getIdPersona(), sesion.getIdPersona()),
-                ventas -> {
-                    if (ventas.isEmpty()) {
-                        mostrarMensaje("Este cliente aún no tiene ventas presenciales.", Tema.TEXTO_SECUNDARIO);
-                    } else {
-                        mostrarMensaje("Historial de ventas disponible.", Tema.TEXTO_SECUNDARIO);
-                        mostrarComprobantes(comprador, ventas.stream().map(Datos::desdeVenta).toList(),
-                                "Historial de ventas presenciales");
-                    }
-                }, mensaje -> mostrarMensaje(mensaje, Tema.ERROR), "No fue posible consultar el historial.", false);
+    private Persona seleccionado() {
+        int fila = tabla.getSelectedRow();
+        return fila < 0 ? null : clientes.get(tabla.convertRowIndexToModel(fila));
     }
 
-    private void mostrarComprobantes(Persona comprador, List<Datos> ventas, String titulo) {
-        JTextArea detalle = new JTextArea(14, 46);
-        detalle.setEditable(false);
-        detalle.setLineWrap(true);
-        detalle.setWrapStyleWord(true);
-        JPanel contenido = new JPanel(new BorderLayout(0, 8));
-        contenido.add(new JScrollPane(detalle), BorderLayout.CENTER);
-
-        JComboBox<String> selector = new JComboBox<>();
-        for (Datos datos : ventas) {
-            Comprobante venta = datos.comprobante();
-            selector.addItem("Venta #" + venta.venta() + " · " + venta.fecha().format(FECHA_VENTA));
-        }
-        if (ventas.size() > 1) {
-            selector.addActionListener(e -> detalle.setText(
-                    formatearComprobante(comprador, ventas.get(selector.getSelectedIndex()).comprobante())));
-            contenido.add(selector, BorderLayout.NORTH);
-        }
-        JButton btnFactura = ExportarFactura.crearBoton(() -> ventas.get(selector.getSelectedIndex()));
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        acciones.add(btnFactura);
-        contenido.add(acciones, BorderLayout.SOUTH);
-        detalle.setText(formatearComprobante(comprador, ventas.get(0).comprobante()));
-        detalle.setCaretPosition(0);
-        JOptionPane.showMessageDialog(this, contenido, titulo, JOptionPane.INFORMATION_MESSAGE);
+    private void mostrarDetalle() {
+        Persona persona = seleccionado();
+        ficha.setText(persona == null ? "" : "Nombre: " + persona.obtenerNombreCompleto()
+                + "\n\nCédula: " + persona.getCedula()
+                + "\n\nCorreo: " + persona.getCorreoElectronico()
+                + "\n\nDirección principal: " + persona.getDireccion().formatearDireccion()
+                + "\n\nTeléfonos: " + String.join(", ", persona.getTelefonos())
+                + "\n\nID de persona: " + persona.getIdPersona());
+        ficha.setCaretPosition(0);
     }
 
-    private String formatearComprobante(Persona comprador, Comprobante venta) {
-        StringBuilder detalle = new StringBuilder()
-                .append("Factura #").append(venta.factura()).append(" · Venta #").append(venta.venta())
-                .append("\nFecha: ").append(venta.fecha().format(FECHA_VENTA))
-                .append("\nCliente: ").append(comprador.obtenerNombreCompleto())
-                .append("\nMétodo de pago: ").append(venta.metodo()).append("\n\n");
-        for (var linea : venta.lineas()) {
-            detalle.append("#").append(linea.idProducto()).append(" ").append(linea.producto())
-                    .append(" · ").append(linea.cantidad()).append(" × $").append(linea.precio().toPlainString())
-                    .append(" = $").append(linea.subtotal().toPlainString()).append("\n");
-        }
-        Importes importes = venta.importes();
-        return detalle.append("\nSubtotal: $").append(importes.subtotal().toPlainString())
-                .append("\nIVA (").append(venta.porcentaje().toPlainString()).append("%): $")
-                .append(importes.iva().toPlainString()).append("\nTotal: $").append(importes.total().toPlainString())
-                .append("\nMonto registrado en el pago: $").append(venta.cobrado().toPlainString()).toString();
-    }
-
-    private void limpiarConsulta() {
-        consulta = null;
-        ficha.setText("");
-        mostrarMensaje("Ingresa los 10 dígitos de la cédula.", Tema.TEXTO_SECUNDARIO);
+    private void invalidarAlta() {
+        altaPendiente = null;
+        cedulaSinCliente = null;
         actualizarControles();
     }
 
-    private void buscar() {
+    private void buscar(boolean iniciarVenta) {
         if (ocupado) {
             return;
         }
-
         String cedula = txtCedula.getText().trim();
-        tablaClientes.clearSelection();
-        limpiarConsulta();
+        invalidarAlta();
         if (!cedula.matches("[0-9]{10}")) {
             mostrarMensaje("La cédula debe contener 10 dígitos.", Tema.ERROR);
             return;
         }
 
-        mostrarMensaje("Buscando persona...", Tema.TEXTO_SECUNDARIO);
-        ejecutar(() -> clienteDAO.consultarPresencial(cedula, sesion.getIdPersona()),
-                resultado -> {
-                    mostrarConsulta(resultado);
-                    if (resultado.registradaComoCliente()) {
-                        mostrarMensaje("La persona ya está registrada como cliente.", Tema.TEXTO_SECUNDARIO);
-                    } else if (resultado.persona() == null) {
-                        mostrarMensaje("Cédula sin registro. Puedes dar de alta al cliente.", Tema.TEXTO_SECUNDARIO);
-                    } else {
-                        mostrarMensaje("La persona existe. Puedes registrarla como cliente.", Tema.TEXTO_SECUNDARIO);
-                    }
-                }, mensaje -> mostrarMensaje(mensaje, Tema.ERROR), "No fue posible consultar la cédula.", false);
+        tabla.clearSelection();
+        mostrarMensaje("Buscando cliente…", Tema.TEXTO_SECUNDARIO);
+        ejecutar(() -> clienteDAO.consultarPresencial(cedula, sesion.getIdPersona()), resultado -> {
+            cargado = true;
+            if (resultado.registradaComoCliente()) {
+                mostrarClientes(List.of(resultado.persona()), "");
+                tabla.setRowSelectionInterval(0, 0);
+                mostrarMensaje(" ", Tema.TEXTO_SECUNDARIO);
+                if (iniciarVenta && isShowing()) {
+                    abrirVenta();
+                }
+            } else {
+                altaPendiente = resultado;
+                cedulaSinCliente = cedula;
+                mostrarClientes(List.of(), "No hay clientes registrados con esa cédula.");
+                mostrarMensaje(" ", Tema.TEXTO_SECUNDARIO);
+            }
+        }, error -> mostrarMensaje(error, Tema.ERROR), "No fue posible consultar la cédula.", false);
     }
 
-    private void mostrarConsulta(Consulta resultado) {
-        consulta = resultado;
-        Persona persona = resultado.persona();
-        if (persona == null) {
-            ficha.setText("");
+    private void abrirHistorial() {
+        Persona comprador = seleccionado();
+        if (!ocupado && comprador != null
+                && sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL)) {
+            alAbrirHistorial.accept(comprador.getCedula());
+        }
+    }
+
+    public void iniciarVentaDesdeMenu(Runnable mostrarClientes) {
+        if (ocupado) {
+            mostrarClientes.run();
             return;
         }
+        JTextField entrada = new JTextField(20);
+        JPanel campos = EstiloGestionEmpleado.campos();
+        EstiloGestionEmpleado.campo(campos, "Cédula del cliente", entrada);
+        JTextArea aviso = EstiloGestionEmpleado.texto(" ", 40);
+        aviso.setRows(2);
+        JPanel contenido = new JPanel(new BorderLayout(0, 10));
+        contenido.setOpaque(false);
+        contenido.add(campos, BorderLayout.CENTER);
+        contenido.add(aviso, BorderLayout.SOUTH);
+        JButton cancelar = boton("Cancelar", false, 150);
+        JButton continuar = boton("Continuar", true, 156);
+        JDialog dialogo = EstiloGestionEmpleado.dialogo(this, "Nueva Venta", contenido, oscuro, cancelar, continuar);
+        aviso.setForeground(EstiloGestionEmpleado.colorMensaje(Tema.ERROR, oscuro));
+        cancelar.addActionListener(e -> dialogo.dispose());
+        continuar.addActionListener(e -> {
+            String cedula = entrada.getText().trim();
+            if (!cedula.matches("[0-9]{10}")) {
+                aviso.setText("La cédula debe contener 10 dígitos.");
+                return;
+            }
+            dialogo.dispose();
+            mostrarClientes.run();
+            txtCedula.setText(cedula);
+            buscar(true);
+        });
+        dialogo.getRootPane().setDefaultButton(continuar);
+        dialogo.setResizable(false);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(this);
+        dialogo.setVisible(true);
+    }
 
-        ficha.setText("ID de persona: " + persona.getIdPersona()
-                + "\nCédula: " + persona.getCedula()
-                + "\nNombre: " + persona.obtenerNombreCompleto()
-                + "\nCorreo: " + persona.getCorreoElectronico()
-                + "\nDirección principal: " + persona.getDireccion().formatearDireccion()
-                + "\nTeléfonos: " + String.join(", ", persona.getTelefonos())
-                + "\n\nCliente: " + (resultado.registradaComoCliente() ? "Registrado" : "Por registrar"));
-        ficha.setCaretPosition(0);
+    private void abrirVenta() {
+        Persona comprador = seleccionado();
+        if (ocupado || comprador == null) {
+            return;
+        }
+        DialogoVentaLocal dialogo = new DialogoVentaLocal(
+                SwingUtilities.getWindowAncestor(this), sesion, comprador, oscuro);
+        Comprobante comprobante = dialogo.abrir();
+        if (comprobante != null) {
+            mostrarMensaje("Venta #" + comprobante.venta() + " confirmada.", Tema.EXITO);
+            Datos datos = new Datos(comprobante, comprador.obtenerNombreCompleto(),
+                    comprador.getCedula(), "Venta presencial", null, "Pagado",
+                    null, null, sesion.getNombreCompleto());
+            new DialogoFacturaCompra(SwingUtilities.getWindowAncestor(this), datos, oscuro, "Venta Confirmada").abrir();
+        }
     }
 
     private void registrar() {
-        if (ocupado || consulta == null || consulta.registradaComoCliente()) {
+        if (!puedeRegistrar()) {
             return;
         }
-
-        String cedula = txtCedula.getText().trim();
-        if (consulta.persona() != null) {
-            if (JOptionPane.showConfirmDialog(this, "¿Registrar como cliente a esta persona con sus datos actuales?",
-                    "Registrar cliente", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
-                guardar(cedula, null, mensaje -> {
-                    limpiarConsulta();
-                    mostrarMensaje(mensaje, Tema.ERROR);
+        String cedula = cedulaSinCliente;
+        if (altaPendiente.persona() != null) {
+            JTextArea aviso = EstiloGestionEmpleado.texto("¿Registrar como cliente a "
+                    + altaPendiente.persona().obtenerNombreCompleto() + " con sus datos actuales?", 42);
+            if (EstiloGestionEmpleado.confirmar(this, "Registrar Cliente", aviso, "Registrar", oscuro)) {
+                guardar(cedula, null, error -> {
+                    invalidarAlta();
+                    mostrarMensaje(error, Tema.ERROR);
                 }, () -> {});
             }
             return;
         }
 
-        mostrarMensaje("Cargando ciudades...", Tema.TEXTO_SECUNDARIO);
+        mostrarMensaje("Cargando ciudades…", Tema.TEXTO_SECUNDARIO);
         ejecutar(() -> new CiudadDAO().listar(), ciudades -> {
             if (ciudades.isEmpty()) {
                 mostrarMensaje("No hay ciudades registradas para la dirección principal.", Tema.ERROR);
                 return;
             }
-
-            mostrarMensaje("Completa la ficha para registrar al cliente.", Tema.TEXTO_SECUNDARIO);
+            mostrarMensaje(" ", Tema.TEXTO_SECUNDARIO);
             abrirFormulario(cedula, ciudades);
-        }, mensaje -> mostrarMensaje(mensaje, Tema.ERROR), "No fue posible cargar las ciudades.", false);
+        }, error -> mostrarMensaje(error, Tema.ERROR), "No fue posible cargar las ciudades.", false);
     }
 
     private void abrirFormulario(String cedula, List<Ciudad> ciudades) {
-        Window ventana = SwingUtilities.getWindowAncestor(this);
-        JDialog dialogo = new JDialog(ventana, "Registrar cliente", Dialog.ModalityType.APPLICATION_MODAL);
-        dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-
-        FormularioPersona campos = new FormularioPersona(cedula, null, ciudades);
-
-        JButton guardar = new JButton("Guardar");
-        JButton cancelar = new JButton("Cancelar");
-        Tema.aplicarBotonPrincipal(guardar);
+        FormularioPersona campos = new FormularioPersona(cedula, null, ciudades, true);
+        JScrollPane desplazamiento = new JScrollPane(campos);
+        desplazamiento.setBorder(BorderFactory.createEmptyBorder());
+        desplazamiento.getVerticalScrollBar().setUnitIncrement(18);
+        JTextArea aviso = EstiloGestionEmpleado.texto(" ", 45);
+        aviso.setRows(2);
+        JPanel contenido = new JPanel(new BorderLayout(0, 10));
+        contenido.setOpaque(false);
+        contenido.add(desplazamiento, BorderLayout.CENTER);
+        contenido.add(aviso, BorderLayout.SOUTH);
+        JButton guardar = boton("Registrar Cliente", true, 205);
+        JButton cancelar = boton("Cancelar", false, 150);
+        JDialog dialogo = EstiloGestionEmpleado.dialogo(this, "Registrar Cliente", contenido, oscuro, cancelar, guardar);
+        Color fondo = Tema.paletaAcceso(oscuro).fondo();
+        campos.aplicarTemaPerfil(oscuro, fondo);
+        desplazamiento.getViewport().setBackground(fondo);
+        aviso.setForeground(EstiloGestionEmpleado.colorMensaje(Tema.ERROR, oscuro));
         cancelar.addActionListener(e -> dialogo.dispose());
         guardar.addActionListener(e -> {
             Persona datos;
             try {
                 datos = campos.obtenerDatos();
             } catch (IllegalArgumentException ex) {
-                mostrarErrorFormulario(dialogo, ex.getMessage());
+                aviso.setText(ex.getMessage());
                 return;
             }
-
             dialogo.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             guardar.setEnabled(false);
             cancelar.setEnabled(false);
             campos.habilitarCampos(false);
-            guardar(cedula, datos, mensaje -> {
+            guardar(cedula, datos, error -> {
                 dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
                 guardar.setEnabled(true);
                 cancelar.setEnabled(true);
                 campos.habilitarCampos(true);
-                mostrarErrorFormulario(dialogo, mensaje);
+                aviso.setText(error);
+                mostrarMensaje(" ", Tema.TEXTO_SECUNDARIO);
             }, dialogo::dispose);
         });
-
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT));
-        acciones.add(cancelar);
-        acciones.add(guardar);
-        dialogo.add(campos, BorderLayout.CENTER);
-        dialogo.add(acciones, BorderLayout.SOUTH);
+        Rectangle pantalla = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        Dimension natural = campos.getPreferredSize();
+        desplazamiento.setPreferredSize(new Dimension(Math.min(natural.width + 18, pantalla.width - 65),
+                Math.min(natural.height + 6, Math.max(170, pantalla.height - 215))));
         dialogo.getRootPane().setDefaultButton(guardar);
+        dialogo.setResizable(false);
         dialogo.pack();
         dialogo.setLocationRelativeTo(this);
         dialogo.setVisible(true);
-        if (consulta != null && !consulta.registradaComoCliente()) {
-            mostrarMensaje("Cédula sin registro. Puedes dar de alta al cliente.", Tema.TEXTO_SECUNDARIO);
-        }
-    }
-
-    private void mostrarErrorFormulario(JDialog dialogo, String mensaje) {
-        JOptionPane.showMessageDialog(dialogo, mensaje, "Registrar cliente", JOptionPane.WARNING_MESSAGE);
     }
 
     private void guardar(String cedula, Persona datos, Consumer<String> alFallar, Runnable alCompletar) {
-        mostrarMensaje("Registrando cliente...", Tema.TEXTO_SECUNDARIO);
-        ejecutar(() -> clienteDAO.registrarPresencial(cedula, datos, sesion.getIdPersona()),
-                cliente -> {
-                    alCompletar.run();
-                    mostrarConsulta(new Consulta(cliente.getPersona(), true));
-                    Persona persona = cliente.getPersona();
-                    var actualizados = new ArrayList<>(clientes);
-                    actualizados.add(persona);
-                    clientes = List.copyOf(actualizados);
-                    modeloClientes.addRow(new Object[]{persona.getCedula(), persona.obtenerNombreCompleto(),
-                            persona.getCorreoElectronico()});
-                    mostrarMensaje("Cliente registrado.", Tema.EXITO);
-                }, alFallar, "No se pudo confirmar el registro. Vuelve a buscar la cédula antes de reintentar.", true);
+        mostrarMensaje("Registrando cliente…", Tema.TEXTO_SECUNDARIO);
+        ejecutar(() -> clienteDAO.registrarPresencial(cedula, datos, sesion.getIdPersona()), cliente -> {
+            alCompletar.run();
+            invalidarAlta();
+            mostrarClientes(List.of(cliente.getPersona()), "");
+            tabla.setRowSelectionInterval(0, 0);
+            mostrarMensaje("Cliente registrado.", Tema.EXITO);
+        }, alFallar, "No se pudo confirmar el registro. Vuelve a buscar la cédula antes de reintentar.", true);
     }
 
     private <T> void ejecutar(Callable<T> operacion, Consumer<T> alCompletar,
@@ -389,13 +399,11 @@ public class PanelClientes extends JPanel {
         guardando = escritura;
         actualizarControles();
         new SwingWorker<T, Void>() {
-            @Override
-            protected T doInBackground() throws Exception {
+            @Override protected T doInBackground() throws Exception {
                 return operacion.call();
             }
 
-            @Override
-            protected void done() {
+            @Override protected void done() {
                 ocupado = false;
                 guardando = false;
                 try {
@@ -415,18 +423,22 @@ public class PanelClientes extends JPanel {
     }
 
     private void mostrarMensaje(String mensaje, Color color) {
+        tipoMensaje = color;
         lblMensaje.setText(mensaje);
-        lblMensaje.setForeground(color);
-        lblMensaje.setToolTipText(mensaje);
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(color, oscuro));
+    }
+
+    private boolean puedeRegistrar() {
+        return !ocupado && altaPendiente != null && cedulaSinCliente != null
+                && cedulaSinCliente.equals(txtCedula.getText().trim());
     }
 
     private void actualizarControles() {
         txtCedula.setEnabled(!ocupado);
-        btnBuscar.setEnabled(!ocupado);
         btnTodos.setEnabled(!ocupado);
-        tablaClientes.setEnabled(!ocupado);
-        btnRegistrar.setEnabled(!ocupado && consulta != null && !consulta.registradaComoCliente());
-        boolean clienteRegistrado = !ocupado && consulta != null && consulta.registradaComoCliente();
+        tabla.setEnabled(!ocupado);
+        btnRegistrar.setEnabled(puedeRegistrar());
+        boolean clienteRegistrado = !ocupado && seleccionado() != null;
         btnVenta.setEnabled(clienteRegistrado);
         btnHistorial.setEnabled(clienteRegistrado
                 && sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL));

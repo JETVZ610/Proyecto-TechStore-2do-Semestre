@@ -30,6 +30,8 @@ public class VentaLocalDAO {
 
     public record DatosVenta(List<Articulo> articulos, List<Metodo> metodos, IVA iva) {}
 
+    public record ResumenVentaLocal(int id, LocalDateTime fecha, String cliente, String cedula) {}
+
     public DatosVenta preparar(int idCliente, int idResponsable) throws SQLException {
         try (Connection con = Conexion.obtenerConexion()) {
             empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.REGISTRAR_VENTA_LOCAL);
@@ -77,6 +79,39 @@ public class VentaLocalDAO {
         try (Connection con = Conexion.obtenerConexion()) {
             empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL);
             return ventaDAO.listarHistorial(con, idCliente, false);
+        }
+    }
+
+    public List<ResumenVentaLocal> listarParaGestion(int idResponsable) throws SQLException {
+        String sql = """
+                SELECT vl.ID_Venta, v.Fecha_Venta, p.Nombres, p.Apellidos, p.Cedula
+                FROM VENTA_LOCAL vl
+                INNER JOIN VENTA v ON v.ID_Venta = vl.ID_Venta
+                INNER JOIN PERSONA p ON p.ID_Persona = vl.ID_Persona_Cliente
+                ORDER BY v.Fecha_Venta DESC, vl.ID_Venta DESC
+                """;
+        List<ResumenVentaLocal> ventas = new ArrayList<>();
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL);
+            try (PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    ventas.add(new ResumenVentaLocal(rs.getInt("ID_Venta"),
+                            rs.getTimestamp("Fecha_Venta").toLocalDateTime(),
+                            rs.getNString("Nombres") + " " + rs.getNString("Apellidos"), rs.getString("Cedula")));
+                }
+            }
+        }
+        return ventas;
+    }
+
+    public VentaHistorica consultarParaGestion(int idVenta, int idResponsable) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL);
+            VentaHistorica detalle = ventaDAO.consultarDetalleLocal(con, idVenta);
+            if (detalle == null) {
+                throw new IllegalStateException("No se encontró el detalle de la venta local.");
+            }
+            return detalle;
         }
     }
 }

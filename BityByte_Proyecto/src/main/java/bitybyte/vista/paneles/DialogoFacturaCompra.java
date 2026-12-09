@@ -32,7 +32,11 @@ final class DialogoFacturaCompra extends JDialog {
     private record Pagina(ExportarFactura.VistaPrevia documento, ImageIcon imagen, int cantidad) {}
 
     DialogoFacturaCompra(Window propietario, Datos datos, boolean oscuro) {
-        super(propietario, "Detalle de Compra", ModalityType.APPLICATION_MODAL);
+        this(propietario, datos, oscuro, "Detalle de Compra");
+    }
+
+    DialogoFacturaCompra(Window propietario, Datos datos, boolean oscuro, String tituloVentana) {
+        super(propietario, tituloVentana, ModalityType.APPLICATION_MODAL);
         this.datos = datos;
         Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
@@ -42,7 +46,7 @@ final class DialogoFacturaCompra extends JDialog {
         contenido.setBorder(BorderFactory.createEmptyBorder(12, 17, 12, 17));
         JPanel encabezado = new JPanel(new BorderLayout(16, 0));
         encabezado.setOpaque(false);
-        JLabel titulo = new JLabel("Detalle de Compra");
+        JLabel titulo = new JLabel(tituloVentana);
         titulo.setFont(Tema.fuenteTechnoma(Tema.TAMANO_TITULO_TIENDA));
         titulo.setForeground(paleta.texto());
         guardar.setPreferredSize(new Dimension(166, 49));

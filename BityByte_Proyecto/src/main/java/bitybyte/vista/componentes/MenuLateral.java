@@ -4,6 +4,8 @@ import bitybyte.utilidades.Tema;
 
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -38,16 +40,44 @@ public class MenuLateral extends JPanel {
         JButton boton = crearBoton(texto, 20);
         boton.setAlignmentX(Component.LEFT_ALIGNMENT);
         boton.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        boton.addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent e) {
+                ajustarFuente(boton);
+            }
+        });
         boton.addActionListener(e -> accion.run());
         botones.put(id, boton);
         opciones.add(boton);
         opciones.add(Box.createVerticalStrut(3));
     }
 
+    public void agregarAccionNuevaVenta(Runnable accion) {
+        JButton venta = new BotonDegradado("Nueva Venta", true, 20);
+        venta.setAlignmentX(Component.LEFT_ALIGNMENT);
+        venta.setPreferredSize(new Dimension(208, 55));
+        venta.setMaximumSize(new Dimension(208, 55));
+        venta.addActionListener(e -> accion.run());
+        opciones.add(Box.createVerticalStrut(12));
+        opciones.add(venta);
+    }
+
     public void seleccionar(String id) {
         activo = botones.get(id);
-        for (JButton boton : botones.values()) {
-            boton.setFont(Tema.fuenteInter(20).deriveFont(boton == activo ? Font.BOLD : Font.PLAIN));
+        botones.values().forEach(this::ajustarFuente);
+    }
+
+    private void ajustarFuente(JButton boton) {
+        int estilo = boton == activo ? Font.BOLD : Font.PLAIN;
+        Font fuente = Tema.fuenteInter(20).deriveFont(estilo);
+        Insets insets = boton.getInsets();
+        int ancho = boton.getWidth() - insets.left - insets.right;
+        if (ancho > 0) {
+            for (int tamano = 20; tamano > 14 && boton.getFontMetrics(fuente).stringWidth(boton.getText()) > ancho; ) {
+                fuente = fuente.deriveFont((float) --tamano);
+            }
+        }
+        if (!fuente.equals(boton.getFont())) {
+            boton.setFont(fuente);
         }
     }
 

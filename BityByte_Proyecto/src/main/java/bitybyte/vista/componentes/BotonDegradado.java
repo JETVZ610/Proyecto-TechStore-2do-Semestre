@@ -9,18 +9,25 @@ import java.awt.event.ComponentEvent;
 public class BotonDegradado extends BotonVisual {
     private static final Color[] PRINCIPAL = colores("#98245D", "#DA337F", "#912050");
     private static final Color[] SECUNDARIO = colores("#090E1B", "#182642", "#09101E");
+    private static final Color[] ADVERTENCIA = colores("#80232A", "#B9353D", "#7A2028");
     private static final Color[] PRINCIPAL_DESHABILITADO = colores("#68455A", "#795469", "#644456");
     private static final Color[] SECUNDARIO_DESHABILITADO = colores("#424952", "#535D6D", "#414956");
     private static final float[] PARADAS = {0f, .5f, 1f};
     private final boolean principal;
+    private final boolean hoverAdvertencia;
 
     public BotonDegradado(String texto, boolean principal) {
         this(texto, principal, 31);
     }
 
     public BotonDegradado(String texto, boolean principal, int tamanoMaximo) {
+        this(texto, principal, tamanoMaximo, false);
+    }
+
+    public BotonDegradado(String texto, boolean principal, int tamanoMaximo, boolean hoverAdvertencia) {
         super(texto);
         this.principal = principal;
+        this.hoverAdvertencia = hoverAdvertencia;
         setContentAreaFilled(false);
         setOpaque(false);
         setMargin(new Insets(0, 10, 0, 10));
@@ -29,18 +36,30 @@ public class BotonDegradado extends BotonVisual {
         addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent e) {
-                int anchoTexto = getFontMetrics(base).stringWidth(getText());
-                float escala = Math.min(1f, (getWidth() - 46f) / Math.max(1, anchoTexto));
-                int tamano = Math.max(18, (int) (base.getSize() * escala));
-                if (getFont().getSize() != tamano) {
-                    setFont(base.deriveFont((float) tamano));
-                }
+                ajustarTexto(base);
             }
         });
+        addPropertyChangeListener("text", e -> ajustarTexto(base));
         setForeground(Color.WHITE);
-        putClientProperty("FlatLaf.style", "arc: 18; borderWidth: 0; focusWidth: 2; focusColor: #0891B2;"
+        putClientProperty("FlatLaf.style", "arc: 18; focusWidth: 2; focusColor: #0891B2;"
                 + " hoverForeground: #FFFFFF; focusedForeground: #FFFFFF; pressedForeground: #FFFFFF;"
                 + " disabledText: #F0E9EE;");
+    }
+
+    private void ajustarTexto(Font base) {
+        if (getWidth() == 0) {
+            return;
+        }
+        Insets espacio = getInsets();
+        int ancho = getWidth() - Math.max(36, espacio.left + espacio.right);
+        int tamano = base.getSize();
+        Font fuente = base;
+        while (tamano > 13 && getFontMetrics(fuente).stringWidth(getText()) > ancho) {
+            fuente = base.deriveFont((float) --tamano);
+        }
+        if (!fuente.equals(getFont())) {
+            setFont(fuente);
+        }
     }
 
     private static Color[] colores(String inicio, String centro, String fin) {
@@ -56,6 +75,9 @@ public class BotonDegradado extends BotonVisual {
             boolean hover = isEnabled() && getModel().isRollover();
             Color[] paleta = isEnabled() ? (principal ? PRINCIPAL : SECUNDARIO)
                     : (principal ? PRINCIPAL_DESHABILITADO : SECUNDARIO_DESHABILITADO);
+            if (hoverAdvertencia && (hover || isEnabled() && getModel().isPressed())) {
+                paleta = ADVERTENCIA;
+            }
             if (hover || getModel().isPressed()) {
                 paleta = paleta.clone();
                 for (int i = 0; i < paleta.length; i++) {

@@ -18,13 +18,20 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import javax.swing.text.JTextComponent;
 import java.awt.*;
+import java.awt.font.FontRenderContext;
+import java.awt.font.TextAttribute;
+import java.awt.font.TextLayout;
 import java.awt.geom.RoundRectangle2D;
 import java.math.BigDecimal;
+import java.text.AttributedString;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutionException;
+
+import static bitybyte.vista.paneles.EstiloGestionEmpleado.ALTO_ACCION_TABLA;
+import static bitybyte.vista.paneles.EstiloGestionEmpleado.ALTO_FILTRO;
 
 public class PanelInventario extends JPanel {
     private static final String[] COLUMNAS = {
@@ -43,6 +50,7 @@ public class PanelInventario extends JPanel {
     });
     private final JButton btnActualizar = new BotonVisual("Actualizar");
     private final JButton btnEditar = new BotonDegradado("Editar Producto", true, 23);
+    private final JButton btnDescontinuar = new BotonDegradado("Descontinuar", false, 23, true);
     private final JLabel lblResultados = new JLabel(" ");
     private final JLabel lblMensaje = new JLabel(" ");
     private final DefaultTableModel modelo = new DefaultTableModel(COLUMNAS, 0) {
@@ -72,6 +80,7 @@ public class PanelInventario extends JPanel {
             }
         };
         scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getViewport().setScrollMode(JViewport.SIMPLE_SCROLL_MODE);
         scroll.getVerticalScrollBar().setUnitIncrement(tabla.getRowHeight());
         tarjeta.setLayout(new BorderLayout());
         tarjeta.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 4));
@@ -85,6 +94,7 @@ public class PanelInventario extends JPanel {
     private String mensajeEdicion;
     private boolean oscuro;
     private boolean cargando;
+    private boolean descontinuando;
     private boolean actualizandoFiltros;
 
     public PanelInventario(Sesion sesion, boolean oscuro) {
@@ -104,20 +114,12 @@ public class PanelInventario extends JPanel {
     }
 
     private JPanel crearEncabezado() {
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx, wrap 4, gap 9",
-                "[grow,fill][155!,fill][153!,fill][]"));
+        JPanel panel = new JPanel(new BorderLayout(0, 10));
         panel.setOpaque(false);
-        JPanel encabezado = new JPanel(new BorderLayout(10, 0));
-        encabezado.setOpaque(false);
-        encabezado.add(titulo("Gestion de Inventario"), BorderLayout.CENTER);
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 4));
-        acciones.setOpaque(false);
-        acciones.add(btnActualizar);
-        encabezado.add(acciones, BorderLayout.EAST);
-        panel.add(encabezado, "span 4, growx");
-        JLabel subtitulo = new JLabel("Consulta y selecciona los productos registrados en Bit&Byte.");
-        subtitulo.setFont(Tema.fuenteInter(16));
-        panel.add(subtitulo, "span 4, growx");
+        panel.add(EstiloGestionEmpleado.encabezado("Gestion de Inventario", btnActualizar), BorderLayout.NORTH);
+        JPanel filtros = new JPanel(new MigLayout("insets 0, fillx, wrap 4, gap 10",
+                "[0:340:460,grow,fill][155!,fill][153!,fill][]"));
+        filtros.setOpaque(false);
 
         txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar por ID, nombre o marca...");
         txtBuscar.getAccessibleContext().setAccessibleName("Buscar por ID, nombre o marca");
@@ -125,34 +127,30 @@ public class PanelInventario extends JPanel {
         cmbCategoria.getAccessibleContext().setAccessibleName("Categoría");
         cmbEstado.getAccessibleContext().setAccessibleName("Estado");
         chkReabastecimiento.setOpaque(false);
-        panel.add(txtBuscar, "wmin 0, h 40!");
-        panel.add(cmbCategoria, "h 40!");
-        panel.add(cmbEstado, "h 40!");
-        panel.add(chkReabastecimiento);
-        panel.add(lblResultados, "span 4, growx");
+        filtros.add(txtBuscar, "wmin 0, " + ALTO_FILTRO);
+        filtros.add(cmbCategoria, ALTO_FILTRO);
+        filtros.add(cmbEstado, ALTO_FILTRO);
+        filtros.add(chkReabastecimiento);
+        panel.add(filtros, BorderLayout.CENTER);
         return panel;
     }
 
     private JPanel crearContenido() {
-        JPanel cuerpo = new JPanel();
-        cuerpo.setOpaque(false);
-        cuerpo.setLayout(new BoxLayout(cuerpo, BoxLayout.Y_AXIS));
         scroll.getVerticalScrollBar().setUnitIncrement(tabla.getRowHeight());
-        cuerpo.add(superficie);
-        cuerpo.add(Box.createVerticalStrut(12));
-
-        JPanel pie = new JPanel(new BorderLayout(12, 0));
-        pie.setOpaque(false);
-        pie.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pie.setMaximumSize(new Dimension(Integer.MAX_VALUE, 64));
+        lblMensaje.addPropertyChangeListener("text", e -> {
+            String mensaje = lblMensaje.getText().strip();
+            lblMensaje.setToolTipText(mensaje.isEmpty() ? null : mensaje);
+        });
+        JPanel informacion = new JPanel(new GridLayout(0, 1, 0, 3));
+        informacion.setOpaque(false);
+        lblResultados.setFont(Tema.FUENTE_PEQUENA);
         lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        btnEditar.setPreferredSize(new Dimension(248, 64));
-        btnEditar.setEnabled(false);
-        pie.add(lblMensaje, BorderLayout.CENTER);
-        pie.add(btnEditar, BorderLayout.EAST);
-        cuerpo.add(pie);
-        cuerpo.add(Box.createVerticalGlue());
-        return cuerpo;
+        informacion.add(lblResultados);
+        informacion.add(lblMensaje);
+        btnEditar.setPreferredSize(new Dimension(248, ALTO_ACCION_TABLA));
+        btnDescontinuar.setPreferredSize(new Dimension(210, ALTO_ACCION_TABLA));
+        actualizarAcciones();
+        return EstiloGestionEmpleado.listado(superficie, informacion, btnDescontinuar, btnEditar);
     }
 
     private void configurarTabla() {
@@ -233,12 +231,13 @@ public class PanelInventario extends JPanel {
     private void configurarEventos() {
         btnActualizar.addActionListener(e -> cargarInventario());
         btnEditar.addActionListener(e -> editarSeleccionado());
+        btnDescontinuar.addActionListener(e -> confirmarDescontinuacion());
         cmbEstado.addActionListener(e -> filtrarProductos());
         cmbCategoria.addActionListener(e -> filtrarProductos());
         chkReabastecimiento.addActionListener(e -> filtrarProductos());
         tabla.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
-                btnEditar.setEnabled(!cargando && obtenerSeleccionado() != null);
+                actualizarAcciones();
             }
         });
         txtBuscar.getDocument().addDocumentListener(new DocumentListener() {
@@ -249,12 +248,12 @@ public class PanelInventario extends JPanel {
     }
 
     private void cargarInventario() {
-        if (cargando) {
+        if (cargando || descontinuando) {
             return;
         }
         cargando = true;
         btnActualizar.setEnabled(false);
-        btnEditar.setEnabled(false);
+        actualizarAcciones();
         tabla.setEnabled(false);
         lblResultados.setText("Cargando inventario…");
         new SwingWorker<List<Producto>, Void>() {
@@ -282,6 +281,7 @@ public class PanelInventario extends JPanel {
                     btnActualizar.setEnabled(true);
                     tabla.setEnabled(true);
                     filtrarProductos();
+                    actualizarAcciones();
                 }
             }
         }.execute();
@@ -369,7 +369,7 @@ public class PanelInventario extends JPanel {
     }
 
     public boolean estaGuardando() {
-        return editor != null && editor.estaGuardando();
+        return descontinuando || (editor != null && editor.estaGuardando());
     }
 
     private Producto obtenerSeleccionado() {
@@ -377,9 +377,113 @@ public class PanelInventario extends JPanel {
         return fila >= 0 && fila < productosFiltrados.size() ? productosFiltrados.get(fila) : null;
     }
 
+    private void actualizarAcciones() {
+        Producto producto = obtenerSeleccionado();
+        boolean disponible = !cargando && !descontinuando && producto != null;
+        btnEditar.setEnabled(disponible);
+        btnDescontinuar.setEnabled(disponible && producto.estaActivo());
+    }
+
+    private void confirmarDescontinuacion() {
+        Producto producto = obtenerSeleccionado();
+        if (cargando || descontinuando || producto == null || !producto.estaActivo()) {
+            return;
+        }
+        JDialog dialogo = new JDialog(SwingUtilities.getWindowAncestor(this), "Descontinuar producto",
+                Dialog.ModalityType.APPLICATION_MODAL);
+        dialogo.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialogo.setResizable(false);
+        Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
+        JPanel contenido = new JPanel(new BorderLayout(0, 14));
+        contenido.setBorder(BorderFactory.createEmptyBorder(16, 20, 12, 20));
+        contenido.setBackground(paleta.fondo());
+        JLabel titulo = new JLabel("Descontinuar producto");
+        titulo.setFont(Tema.fuenteTechnoma(30));
+        titulo.setForeground(paleta.texto());
+        contenido.add(titulo, BorderLayout.NORTH);
+
+        JTextArea aviso = new JTextArea("¿Quieres descontinuar «" + producto.getNombre() + "»?\n\n"
+                + "Esta acción es definitiva. El producto quedará fuera de nuevas ventas y compras. "
+                + "Se conservará su historial.");
+        aviso.setColumns(36);
+        aviso.setLineWrap(true);
+        aviso.setWrapStyleWord(true);
+        aviso.setEditable(false);
+        aviso.setFocusable(false);
+        aviso.setOpaque(false);
+        aviso.setForeground(paleta.texto());
+        aviso.setFont(Tema.FUENTE_NORMAL);
+        aviso.setSize(aviso.getPreferredSize().width, Short.MAX_VALUE);
+        contenido.add(aviso, BorderLayout.CENTER);
+
+        JButton cancelar = new BotonDegradado("Cancelar", false, 18);
+        JButton confirmar = new BotonDegradado("Confirmar", true, 18);
+        cancelar.setPreferredSize(new Dimension(150, 54));
+        confirmar.setPreferredSize(new Dimension(150, 54));
+        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        acciones.setOpaque(false);
+        acciones.add(cancelar);
+        acciones.add(confirmar);
+        contenido.add(acciones, BorderLayout.SOUTH);
+        cancelar.addActionListener(e -> dialogo.dispose());
+        confirmar.addActionListener(e -> {
+            dialogo.dispose();
+            descontinuar(producto);
+        });
+        dialogo.getRootPane().setDefaultButton(cancelar);
+        dialogo.getRootPane().registerKeyboardAction(e -> dialogo.dispose(),
+                KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialogo.setContentPane(contenido);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(this);
+        dialogo.setVisible(true);
+    }
+
+    private void descontinuar(Producto producto) {
+        descontinuando = true;
+        btnActualizar.setEnabled(false);
+        actualizarAcciones();
+        lblMensaje.setForeground(Tema.paletaAcceso(oscuro).textoSecundario());
+        lblMensaje.setText("Descontinuando producto…");
+        new SwingWorker<Void, Void>() {
+            @Override protected Void doInBackground() throws Exception {
+                productoDAO.actualizarDatos(producto, producto.getNombre(), producto.getDescripcionTecnica(),
+                        null, false, producto.getCategoria().getIdCategoria(), producto.getMarca().getIdMarca(),
+                        BigDecimal.valueOf(producto.getPrecioVenta()), producto.getStockMinimo(), true,
+                        sesion.getIdPersona());
+                return null;
+            }
+
+            @Override protected void done() {
+                boolean exito = false;
+                try {
+                    get();
+                    exito = true;
+                    mensajeEdicion = "Producto #" + producto.getIdProducto() + " descontinuado.";
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    lblMensaje.setText("Se interrumpió la confirmación. Actualiza el inventario para comprobar el estado.");
+                } catch (ExecutionException e) {
+                    Throwable causa = e.getCause();
+                    lblMensaje.setText(causa instanceof IllegalStateException || causa instanceof SecurityException
+                            ? causa.getMessage() : "No se pudo descontinuar el producto. Actualiza antes de reintentar.");
+                } finally {
+                    descontinuando = false;
+                }
+                if (exito) {
+                    cargarInventario();
+                } else {
+                    lblMensaje.setForeground(Tema.ERROR);
+                    btnActualizar.setEnabled(true);
+                    actualizarAcciones();
+                }
+            }
+        }.execute();
+    }
+
     private void editarSeleccionado() {
         Producto producto = obtenerSeleccionado();
-        if (producto == null || cargando) {
+        if (producto == null || cargando || descontinuando) {
             return;
         }
         editor = new PanelEdicionProducto(sesion, producto, oscuro, this::volverAlListado, () -> {
@@ -474,14 +578,16 @@ public class PanelInventario extends JPanel {
         };
         acento.setPreferredSize(new Dimension(5, 1));
         encabezado.add(acento, BorderLayout.WEST);
-        JLabel titulo = new JLabel(texto);
-        titulo.setFont(Tema.fuenteTechnoma(Tema.TAMANO_TITULO_TIENDA));
+        Font fuenteBase = Tema.fuenteTechnoma(Tema.TAMANO_TITULO_TIENDA);
+        boolean necesitaAcentos = fuenteBase.canDisplayUpTo(texto) != -1;
+        JLabel titulo = necesitaAcentos ? new TituloConAcentos(texto) : new JLabel(texto);
+        titulo.setFont(fuenteBase);
         if (tamanoMinimo < Tema.TAMANO_TITULO_TIENDA) {
             titulo.addComponentListener(new java.awt.event.ComponentAdapter() {
                 @Override public void componentResized(java.awt.event.ComponentEvent e) {
                     int tamano = Tema.TAMANO_TITULO_TIENDA;
-                    Font fuente = Tema.fuenteTechnoma(tamano);
-                    while (tamano > tamanoMinimo && titulo.getFontMetrics(fuente).stringWidth(texto) > titulo.getWidth()) {
+                    Font fuente = fuenteBase;
+                    while (tamano > tamanoMinimo && anchoTitulo(titulo, fuente) > titulo.getWidth()) {
                         fuente = fuente.deriveFont((float) --tamano);
                     }
                     titulo.setFont(fuente);
@@ -492,9 +598,58 @@ public class PanelInventario extends JPanel {
         return encabezado;
     }
 
+    private static int anchoTitulo(JLabel titulo, Font fuente) {
+        FontMetrics medidas = titulo.getFontMetrics(fuente);
+        if (titulo instanceof TituloConAcentos) {
+            return (int) Math.ceil(trazarTitulo(titulo.getText(), fuente, medidas.getFontRenderContext()).getAdvance());
+        }
+        return medidas.stringWidth(titulo.getText());
+    }
+
+    private static TextLayout trazarTitulo(String texto, Font principal, FontRenderContext contexto) {
+        AttributedString titulo = new AttributedString(texto);
+        titulo.addAttribute(TextAttribute.FONT, principal);
+        Font respaldo = Tema.fuenteInter(principal.getSize2D()).deriveFont(Font.BOLD);
+        for (int i = 0; i < texto.length(); ) {
+            int caracter = texto.codePointAt(i);
+            int fin = i + Character.charCount(caracter);
+            if (!principal.canDisplay(caracter)) {
+                titulo.addAttribute(TextAttribute.FONT, respaldo, i, fin);
+            }
+            i = fin;
+        }
+        return new TextLayout(titulo.getIterator(), contexto);
+    }
+
+    private static final class TituloConAcentos extends JLabel {
+        TituloConAcentos(String texto) {
+            super(texto);
+        }
+
+        @Override public Dimension getPreferredSize() {
+            TextLayout linea = trazarTitulo(getText(), getFont(), getFontMetrics(getFont()).getFontRenderContext());
+            return new Dimension((int) Math.ceil(linea.getAdvance()), (int) Math.ceil(linea.getAscent() + linea.getDescent()));
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            Graphics2D dibujo = (Graphics2D) g.create();
+            dibujo.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            dibujo.setColor(getForeground());
+            TextLayout linea = trazarTitulo(getText(), getFont(), dibujo.getFontRenderContext());
+            float base = (getHeight() + linea.getAscent() - linea.getDescent()) / 2f;
+            linea.draw(dibujo, 0, base);
+            dibujo.dispose();
+        }
+    }
+
     static class Superficie extends JPanel {
         Superficie() {
             setOpaque(false);
+        }
+
+        @Override protected boolean isPaintingOrigin() {
+            // Los repintados de los hijos también deben pasar por el recorte redondeado.
+            return true;
         }
 
         @Override protected void paintComponent(Graphics g) {

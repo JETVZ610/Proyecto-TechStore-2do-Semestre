@@ -6,13 +6,16 @@ import bitybyte.DAO.TasaIVADAO.PeriodoIVA;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.componentes.BotonVisual;
+import bitybyte.vista.componentes.SelectorFecha;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
@@ -21,60 +24,50 @@ public class PanelTasasIVA extends JPanel {
 
     private final Sesion sesion;
     private final TasaIVADAO tasaDAO = new TasaIVADAO();
-    private final JButton btnActualizar = new JButton("Actualizar");
-    private final JButton btnNueva = new JButton("Registrar tasa");
+    private final JButton btnActualizar = new BotonVisual("Actualizar");
+    private final JButton btnNueva = EstiloGestionEmpleado.boton("Nueva Tasa", true, 172);
     private final JLabel lblMensaje = new JLabel(" ");
-    private final DefaultTableModel modelo =
-            new DefaultTableModel(new String[]{"ID", "Porcentaje", "Inicio", "Fin inclusive", "Vigencia"}, 0) {
-                @Override
-                public boolean isCellEditable(int fila, int columna) {
-                    return false;
-                }
-            };
+    private final EstiloGestionEmpleado.ModeloTabla modelo =
+            new EstiloGestionEmpleado.ModeloTabla("ID", "Porcentaje", "Inicio", "Fin", "Vigencia");
+    private final JTable tabla = new JTable(modelo);
+    private final JScrollPane scroll = new JScrollPane(tabla);
+    private final JPanel superficie = PanelInventario.tablaAjustable(tabla, scroll);
 
     private LocalDate fechaServidor;
     private boolean ocupado;
     private boolean guardando;
+    private boolean oscuro;
+    private Color tipoMensaje = Tema.TEXTO_SECUNDARIO;
 
-    public PanelTasasIVA(Sesion sesion) {
+    public PanelTasasIVA(Sesion sesion, boolean oscuro) {
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_TASA_IVA)) {
             throw new IllegalArgumentException("Se requiere un empleado autorizado.");
         }
         this.sesion = sesion;
         setLayout(new BorderLayout(0, 12));
-        setBackground(Tema.FONDO);
-        setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        setBorder(BorderFactory.createEmptyBorder(20, 30, 18, 30));
         configurarVista();
+        aplicarTema(oscuro);
         actualizarControles();
     }
 
     private void configurarVista() {
-        JLabel titulo = new JLabel("Tasas de IVA");
-        titulo.setFont(Tema.FUENTE_TITULO);
-
-        JPanel acciones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        acciones.setOpaque(false);
-        Tema.aplicarBotonPrincipal(btnNueva);
-        acciones.add(btnActualizar);
-        acciones.add(btnNueva);
-
-        JPanel encabezado = new JPanel(new BorderLayout(8, 0));
-        encabezado.setOpaque(false);
-        encabezado.add(titulo, BorderLayout.WEST);
-        encabezado.add(acciones, BorderLayout.EAST);
-        add(encabezado, BorderLayout.NORTH);
-
-        JTable tabla = new JTable(modelo);
-        tabla.setFillsViewportHeight(true);
-        tabla.setRowHeight(34);
+        add(EstiloGestionEmpleado.encabezado("Tasas de IVA", btnActualizar), BorderLayout.NORTH);
+        EstiloGestionEmpleado.configurarTabla(tabla, () -> oscuro, new int[]{85, 142, 203, 203, 170},
+                columna -> columna >= 1 ? SwingConstants.CENTER : SwingConstants.LEFT);
         tabla.setAutoCreateRowSorter(true);
-        tabla.getTableHeader().setReorderingAllowed(false);
-        add(new JScrollPane(tabla), BorderLayout.CENTER);
-
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        add(lblMensaje, BorderLayout.SOUTH);
+        modelo.addTableModelListener(e -> superficie.revalidate());
+        add(EstiloGestionEmpleado.listado(superficie, lblMensaje, btnNueva), BorderLayout.CENTER);
         btnActualizar.addActionListener(e -> cargar());
         btnNueva.addActionListener(e -> registrar());
+    }
+
+    public void aplicarTema(boolean oscuro) {
+        this.oscuro = oscuro;
+        EstiloGestionEmpleado.aplicarTema(this, oscuro);
+        EstiloGestionEmpleado.aplicarTemaTabla(tabla, scroll, superficie, oscuro);
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(tipoMensaje, oscuro));
+        repaint();
     }
 
     public void cargar() {
@@ -88,10 +81,10 @@ public class PanelTasasIVA extends JPanel {
         mensaje("Consultando tasas de IVA...", Tema.TEXTO_SECUNDARIO);
         ejecutar(() -> tasaDAO.listarParaGestion(sesion.getIdPersona()), historial -> {
             mostrarHistorial(historial);
-            mensaje(resultado == null ? "Fecha del servidor: " + fechaServidor : resultado,
+            mensaje(resultado == null ? "Fecha actual: " + fechaServidor : resultado,
                     resultado == null ? Tema.TEXTO_SECUNDARIO : Tema.EXITO);
         }, error -> {
-            modelo.setRowCount(0);
+            modelo.mostrar(List.of());
             fechaServidor = null;
             mensaje(resultado == null ? error : resultado + " " + error, Tema.ERROR);
         }, "No se pudo cargar el historial. Pulsa Actualizar para reintentar.", false);
@@ -99,13 +92,14 @@ public class PanelTasasIVA extends JPanel {
 
     private void mostrarHistorial(HistorialIVA historial) {
         fechaServidor = historial.hoy();
-        modelo.setRowCount(0);
+        List<Object[]> filas = new ArrayList<>(historial.periodos().size());
         for (PeriodoIVA periodo : historial.periodos()) {
             String estado = fechaServidor.isBefore(periodo.inicio()) ? "Programada"
                     : periodo.fin() != null && fechaServidor.isAfter(periodo.fin()) ? "Histórica" : "Vigente";
-            modelo.addRow(new Object[]{periodo.id(), periodo.porcentaje().toPlainString() + "%",
+            filas.add(new Object[]{periodo.id(), periodo.porcentaje().toPlainString() + "%",
                     periodo.inicio(), periodo.fin() == null ? "Abierto" : periodo.fin(), estado});
         }
+        modelo.mostrar(filas);
     }
 
     private void registrar() {
@@ -113,51 +107,60 @@ public class PanelTasasIVA extends JPanel {
             return;
         }
 
-        JTextField txtPorcentaje = new JTextField(12);
-        JTextField txtInicio = new JTextField(fechaServidor.plusDays(1).toString(), 12);
-        JPanel campos = new JPanel(new GridLayout(0, 2, 8, 6));
-        agregarCampo(campos, "Porcentaje (%)", txtPorcentaje);
-        agregarCampo(campos, "Inicio (AAAA-MM-DD)", txtInicio);
+        JTextArea aviso = EstiloGestionEmpleado.texto(" ", 40);
+        aviso.setRows(2);
+        JTextField txtPorcentaje = new JTextField(17);
+        SelectorFecha inicioFecha = new SelectorFecha("Inicio de vigencia", () -> aviso.setText(" "));
+        inicioFecha.setFecha(fechaServidor.plusDays(1));
+        inicioFecha.aplicarTema(oscuro);
+        JPanel campos = EstiloGestionEmpleado.campos();
+        EstiloGestionEmpleado.campo(campos, "Porcentaje (%)", txtPorcentaje);
+        EstiloGestionEmpleado.campo(campos, "Inicio de vigencia", inicioFecha);
 
-        while (JOptionPane.showConfirmDialog(this, campos, "Registrar tasa de IVA",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) == JOptionPane.OK_OPTION) {
+        JPanel formulario = new JPanel(new BorderLayout(0, 12));
+        formulario.setOpaque(false);
+        formulario.add(campos, BorderLayout.CENTER);
+        formulario.add(aviso, BorderLayout.SOUTH);
+        JButton cancelar = EstiloGestionEmpleado.boton("Cancelar", false, 150);
+        JButton registrar = EstiloGestionEmpleado.boton("Registrar Tasa", true, 188);
+        JDialog dialogo = EstiloGestionEmpleado.dialogo(this, "Nueva Tasa de IVA",
+                formulario, oscuro, cancelar, registrar);
+        aviso.setForeground(EstiloGestionEmpleado.colorMensaje(Tema.ERROR, oscuro));
+        cancelar.addActionListener(e -> dialogo.dispose());
+        registrar.addActionListener(e -> {
             String texto = txtPorcentaje.getText().trim().replace(',', '.');
             if (!texto.matches("[0-9]{1,2}(\\.[0-9]{1,2})?")) {
-                mostrarErrorFormulario("Ingresa un porcentaje de 0 a 99.99 con hasta dos decimales.");
-                continue;
+                aviso.setText("Ingresa un porcentaje de 0 a 99.99 con hasta dos decimales.");
+                txtPorcentaje.requestFocusInWindow();
+                return;
             }
 
             LocalDate inicio;
             try {
-                inicio = LocalDate.parse(txtInicio.getText().trim());
-            } catch (DateTimeParseException e) {
-                mostrarErrorFormulario("Ingresa la fecha de inicio en formato AAAA-MM-DD.");
-                continue;
+                inicio = inicioFecha.getFecha();
+            } catch (DateTimeParseException fechaInvalida) {
+                aviso.setText("Ingresa la fecha de inicio en formato AAAA-MM-DD.");
+                return;
             }
-            if (inicio.isBefore(fechaServidor) || inicio.getYear() > 9999) {
-                mostrarErrorFormulario("La fecha de inicio debe ser hoy o una fecha futura válida.");
-                continue;
+            if (inicio == null || inicio.isBefore(fechaServidor) || inicio.getYear() > 9999) {
+                aviso.setText("La fecha de inicio debe ser hoy o una fecha futura válida.");
+                return;
             }
 
             BigDecimal porcentaje = new BigDecimal(texto);
-            if (JOptionPane.showConfirmDialog(this, "¿Registrar IVA de " + porcentaje.toPlainString()
-                    + "% desde " + inicio + "?\nLa vigencia anterior se cerrará si coincide con el nuevo período.",
-                    "Confirmar tasa de IVA", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION) {
+            aviso.setText(" ");
+            JTextArea resumen = EstiloGestionEmpleado.texto("¿Registrar IVA de " + porcentaje.toPlainString()
+                    + "% desde " + inicio + "?\n\nLa vigencia anterior se cerrará si coincide con el nuevo período.", 42);
+            if (EstiloGestionEmpleado.confirmar(dialogo, "Confirmar Tasa de IVA", resumen, "Confirmar", oscuro)) {
+                dialogo.dispose();
                 guardar(porcentaje, inicio);
-                return;
             }
-        }
-    }
-
-    private void agregarCampo(JPanel panel, String nombre, JComponent campo) {
-        JLabel etiqueta = new JLabel(nombre);
-        etiqueta.setLabelFor(campo);
-        panel.add(etiqueta);
-        panel.add(campo);
-    }
-
-    private void mostrarErrorFormulario(String texto) {
-        JOptionPane.showMessageDialog(this, texto, "Registrar tasa de IVA", JOptionPane.WARNING_MESSAGE);
+        });
+        dialogo.getRootPane().setDefaultButton(registrar);
+        dialogo.setResizable(false);
+        dialogo.pack();
+        dialogo.setLocationRelativeTo(this);
+        dialogo.setVisible(true);
     }
 
     private void guardar(BigDecimal porcentaje, LocalDate inicio) {
@@ -202,9 +205,9 @@ public class PanelTasasIVA extends JPanel {
     }
 
     private void mensaje(String texto, Color color) {
+        tipoMensaje = color;
         lblMensaje.setText(texto);
-        lblMensaje.setForeground(color);
-        lblMensaje.setToolTipText(texto);
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(color, oscuro));
     }
 
     private void actualizarControles() {

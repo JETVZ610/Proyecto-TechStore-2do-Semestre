@@ -30,7 +30,7 @@ public class CompraDAO {
         }
     }
 
-    public record CompraRegistrada(int id, LocalDateTime fecha, String empleado,
+    public record CompraRegistrada(int id, LocalDateTime fecha, String empleado, String nombreEmpleado,
                                    BigDecimal porcentajeIVA, List<Movimiento> detalles) {
         public Compra.Totales totales() {
             BigDecimal subtotal = detalles.stream().map(Movimiento::subtotal)
@@ -185,10 +185,12 @@ public class CompraDAO {
 
     public List<CompraRegistrada> listarHistorial(String ruc, int idResponsable) throws SQLException {
         String sql = """
-                SELECT c.ID_Compra, c.Fecha_Compra, e.Cod_Empleado, i.Porcentaje,
+                SELECT c.ID_Compra, c.Fecha_Compra, e.Cod_Empleado,
+                       NULLIF(CONCAT(emp.Nombres, N' ', emp.Apellidos), N' ') AS Nombre_Empleado, i.Porcentaje,
                        d.ID_Producto, p.Nombre_Producto, d.Cantidad, d.Precio_Unitario_Compra
                 FROM COMPRA c
                 INNER JOIN EMPLEADO e ON e.ID_Persona = c.ID_Persona_Empleado
+                LEFT JOIN PERSONA emp ON emp.ID_Persona = e.ID_Persona
                 INNER JOIN TASA_IVA i ON i.ID_IVA = c.ID_IVA
                 INNER JOIN DETALLE_COMPRA d ON d.ID_Compra = c.ID_Compra
                 INNER JOIN PRODUCTO p ON p.ID_Producto = d.ID_Producto
@@ -213,6 +215,7 @@ public class CompraDAO {
             int id = rs.getInt("ID_Compra");
             LocalDateTime fecha = rs.getTimestamp("Fecha_Compra").toLocalDateTime();
             String empleado = rs.getString("Cod_Empleado");
+            String nombreEmpleado = rs.getNString("Nombre_Empleado");
             BigDecimal porcentaje = rs.getBigDecimal("Porcentaje");
             List<Movimiento> detalles = new ArrayList<>();
             do {
@@ -220,7 +223,7 @@ public class CompraDAO {
                         rs.getInt("Cantidad"), rs.getBigDecimal("Precio_Unitario_Compra")));
                 hayFila = rs.next();
             } while (hayFila && rs.getInt("ID_Compra") == id);
-            compras.add(new CompraRegistrada(id, fecha, empleado, porcentaje, List.copyOf(detalles)));
+            compras.add(new CompraRegistrada(id, fecha, empleado, nombreEmpleado, porcentaje, List.copyOf(detalles)));
         }
         return compras;
     }

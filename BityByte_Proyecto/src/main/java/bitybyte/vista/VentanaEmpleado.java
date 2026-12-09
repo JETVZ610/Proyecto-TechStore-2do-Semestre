@@ -152,28 +152,34 @@ public class VentanaEmpleado extends JFrame {
             agregar("compras", "Historial de Compras", GESTIONAR_COMPRAS, panelCompras, panelCompras::cargar);
         }
         if (sesion.puedeRealizar(REGISTRAR_VENTA_LOCAL)) {
-            panelClientes = new PanelClientes(sesion);
-            agregar("clientes", "Clientes", REGISTRAR_VENTA_LOCAL, panelClientes, panelClientes::cargar);
-        }
-        if (sesion.puedeRealizar(GESTIONAR_PEDIDOS)) {
-            panelPedidos = new PanelPedidos(sesion);
-            agregar("pedidos", "Pedidos", GESTIONAR_PEDIDOS, panelPedidos, panelPedidos::cargar);
+            panelClientes = new PanelClientes(sesion, oscuro, this::abrirHistorialCliente);
+            agregar("clientes", "Clientes", REGISTRAR_VENTA_LOCAL, panelClientes, panelClientes::abrir);
         }
         if (sesion.puedeRealizar(GESTIONAR_EMPLEADOS)) {
-            panelEmpleados = new PanelEmpleados(sesion, this::volverAlLogin);
+            panelEmpleados = new PanelEmpleados(sesion, this::volverAlLogin, oscuro);
             agregar("empleados", "Empleados", GESTIONAR_EMPLEADOS, panelEmpleados, panelEmpleados::cargar);
+        }
+        if (sesion.puedeRealizar(GESTIONAR_PEDIDOS)) {
+            panelPedidos = new PanelPedidos(sesion, oscuro);
+            agregar("pedidos", "Ventas y Pedidos", GESTIONAR_PEDIDOS, panelPedidos, panelPedidos::cargar);
         }
         if (sesion.puedeRealizar(CONSULTAR_FINANZAS)) {
             panelFinanzas = new PanelFinanzas(sesion);
-            agregar("finanzas", "Finanzas", CONSULTAR_FINANZAS, panelFinanzas, panelFinanzas::consultar);
+            agregar("finanzas", "Movimientos Financieros", CONSULTAR_FINANZAS, panelFinanzas, panelFinanzas::consultar);
         }
         if (sesion.puedeRealizar(CONSULTAR_ESTADISTICAS_FINANCIERAS)) {
             PanelEstadisticas estadisticas = new PanelEstadisticas(sesion);
             agregar("estadisticas", "Estadísticas", CONSULTAR_ESTADISTICAS_FINANCIERAS, estadisticas, estadisticas::consultar);
         }
         if (sesion.puedeRealizar(GESTIONAR_TASA_IVA)) {
-            panelTasasIVA = new PanelTasasIVA(sesion);
+            panelTasasIVA = new PanelTasasIVA(sesion, oscuro);
             agregar("tasasIVA", "Tasas de IVA", GESTIONAR_TASA_IVA, panelTasasIVA, panelTasasIVA::cargar);
+        }
+        if (panelClientes != null) {
+            menuLateral.agregarAccionNuevaVenta(() -> {
+                mostrarMenu(false);
+                panelClientes.iniciarVentaDesdeMenu(() -> mostrarPanel("clientes", false));
+            });
         }
     }
 
@@ -184,6 +190,10 @@ public class VentanaEmpleado extends JFrame {
     }
 
     private void mostrarPanel(String id) {
+        mostrarPanel(id, true);
+    }
+
+    private void mostrarPanel(String id, boolean cargar) {
         Modulo modulo = modulos.get(id);
         if (modulo == null || (modulo.permiso() != null && !sesion.puedeRealizar(modulo.permiso()))) {
             return;
@@ -191,7 +201,9 @@ public class VentanaEmpleado extends JFrame {
         mostrarMenu(false);
         layoutContenido.show(contenido, id);
         menuLateral.seleccionar(id);
-        modulo.cargar().run();
+        if (cargar) {
+            modulo.cargar().run();
+        }
     }
 
     private boolean menuAbierto() {
@@ -218,6 +230,18 @@ public class VentanaEmpleado extends JFrame {
         if (panelCompras != null) {
             panelCompras.aplicarTema(oscuro);
         }
+        if (panelClientes != null) {
+            panelClientes.aplicarTema(oscuro);
+        }
+        if (panelPedidos != null) {
+            panelPedidos.aplicarTema(oscuro);
+        }
+        if (panelEmpleados != null) {
+            panelEmpleados.aplicarTema(oscuro);
+        }
+        if (panelTasasIVA != null) {
+            panelTasasIVA.aplicarTema(oscuro);
+        }
     }
 
     private void mostrarMenu(boolean abierto) {
@@ -242,6 +266,13 @@ public class VentanaEmpleado extends JFrame {
     private void abrirPedidosPendientes() {
         if (panelPedidos != null) {
             panelPedidos.aplicarEstado(EstadoPedido.EMPAQUETANDOSE);
+            mostrarPanel("pedidos");
+        }
+    }
+
+    private void abrirHistorialCliente(String cedula) {
+        if (panelPedidos != null && sesion.puedeRealizar(CONSULTAR_INFORMACION_COMERCIAL)) {
+            panelPedidos.aplicarCedulaCliente(cedula);
             mostrarPanel("pedidos");
         }
     }

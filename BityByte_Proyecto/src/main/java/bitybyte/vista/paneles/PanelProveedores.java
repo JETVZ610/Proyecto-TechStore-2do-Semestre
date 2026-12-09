@@ -135,15 +135,11 @@ public class PanelProveedores extends JPanel {
         filtros.addRowSorterListener(e -> cuadro.revalidate());
         pagina.add(cuadro);
 
-        JPanel pie = new JPanel(new MigLayout("insets 0, fillx, gap 7", "[grow,fill][][][][]"));
-        pie.setOpaque(false);
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        pie.add(lblMensaje, "wmin 0");
-        pie.add(btnDetalle, "w 151!, h 51!");
-        pie.add(btnEditar, "w 97!, h 51!");
-        pie.add(btnOfertas, "w 151!, h 51!");
-        pie.add(btnEstado, "w 149!, h 51!");
-        pagina.add(pie);
+        btnDetalle.setPreferredSize(new Dimension(151, 51));
+        btnEditar.setPreferredSize(new Dimension(97, 51));
+        btnOfertas.setPreferredSize(new Dimension(151, 51));
+        btnEstado.setPreferredSize(new Dimension(149, 51));
+        pagina.add(EstiloGestionEmpleado.filaAcciones(lblMensaje, btnDetalle, btnEditar, btnOfertas, btnEstado));
 
         if (comparacion != null) {
             pagina.add(new JSeparator(), "gaptop 6, gapbottom 3");

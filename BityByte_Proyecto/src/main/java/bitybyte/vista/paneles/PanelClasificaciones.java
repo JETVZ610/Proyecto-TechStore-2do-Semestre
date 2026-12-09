@@ -129,8 +129,8 @@ public class PanelClasificaciones extends JPanel {
         txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar por ID o nombre...");
         txtBuscar.getAccessibleContext().setAccessibleName("Buscar por ID o nombre");
         cmbEstado.getAccessibleContext().setAccessibleName("Estado de la " + nombre);
-        encabezado.add(txtBuscar, "wmin 0, h 40!");
-        encabezado.add(cmbEstado, "h 40!");
+        encabezado.add(txtBuscar, "wmin 0, " + EstiloGestionEmpleado.ALTO_FILTRO);
+        encabezado.add(cmbEstado, EstiloGestionEmpleado.ALTO_FILTRO);
         encabezado.add(btnNueva, "h 44!");
         add(encabezado, BorderLayout.NORTH);
 
@@ -162,22 +162,9 @@ public class PanelClasificaciones extends JPanel {
         tablaCategorias = PanelInventario.tablaAjustable(tabla, scrollCategorias);
         filtros.addRowSorterListener(e -> tablaCategorias.revalidate());
 
-        JPanel cuerpo = new JPanel();
-        cuerpo.setOpaque(false);
-        cuerpo.setLayout(new BoxLayout(cuerpo, BoxLayout.Y_AXIS));
-        cuerpo.add(tablaCategorias);
-        cuerpo.add(Box.createVerticalStrut(12));
-        JPanel pie = new JPanel(new MigLayout("insets 0, fillx, gap 10", "[grow,fill][][]"));
-        pie.setOpaque(false);
-        pie.setAlignmentX(Component.LEFT_ALIGNMENT);
-        pie.setMaximumSize(new Dimension(Integer.MAX_VALUE, 56));
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        pie.add(lblMensaje, "wmin 0");
-        pie.add(btnEditar, "w 190!, h 54!");
-        pie.add(btnEstado, "w 175!, h 54!");
-        cuerpo.add(pie);
-        cuerpo.add(Box.createVerticalGlue());
-        add(cuerpo, BorderLayout.CENTER);
+        btnEditar.setPreferredSize(new Dimension(190, EstiloGestionEmpleado.ALTO_ACCION_TABLA));
+        btnEstado.setPreferredSize(new Dimension(175, EstiloGestionEmpleado.ALTO_ACCION_TABLA));
+        add(EstiloGestionEmpleado.listado(tablaCategorias, lblMensaje, btnEditar, btnEstado), BorderLayout.CENTER);
     }
 
     private static int alineacion(int columna) {
