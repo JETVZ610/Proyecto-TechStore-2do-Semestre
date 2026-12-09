@@ -41,7 +41,7 @@ public class PanelRegistroProducto extends JPanel {
     private final JTextArea txtDescripcion =
             new JTextArea(4, 25);
 
-    private final SelectorImagenProducto selectorImagen = new SelectorImagenProducto(null, false);
+    private final SelectorImagenProducto selectorImagen = new SelectorImagenProducto(null, false, true);
 
     private final JComboBox<Opcion<Categoria>> cmbCategoria =
             new JComboBox<>();

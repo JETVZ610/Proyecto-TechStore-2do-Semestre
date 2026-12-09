@@ -69,6 +69,10 @@ public class VentaLocalDAO {
         }
     }
 
+    public List<Comprobante> listarHistorial(int idCliente, int idResponsable) throws SQLException {
+        return listarHistorialDetallado(idCliente, idResponsable).stream().map(VentaHistorica::comprobante).toList();
+    }
+
     public List<VentaHistorica> listarHistorialDetallado(int idCliente, int idResponsable) throws SQLException {
         try (Connection con = Conexion.obtenerConexion()) {
             empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.CONSULTAR_INFORMACION_COMERCIAL);

@@ -20,6 +20,21 @@ public class CategoriaDAO {
 
     private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
+    public Categoria buscarPorId(int idCategoria) throws SQLException {
+
+        try (Connection con = Conexion.obtenerConexion();
+             PreparedStatement ps = con.prepareStatement(columnas(con) + " WHERE ID_Categoria = ?")) {
+            ps.setInt(1, idCategoria);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return construirCategoria(rs);
+                }
+            }
+        }
+
+        return null;
+    }
+
     public List<Categoria> listar(int idResponsable) throws SQLException {
         try (Connection con = Conexion.obtenerConexion()) {
             verificarPermiso(con, idResponsable);
@@ -58,7 +73,7 @@ public class CategoriaDAO {
 
     public Categoria insertar(String nombre, Seleccion imagen, int idResponsable) throws SQLException {
 
-        Categoria.validarNombre(nombre);
+        validarNombre(nombre);
 
         return guardarImagen(imagen, null, ruta -> ejecutarCambio(idResponsable, con -> {
             boolean conImagen = verificarEsquemaImagen(con, ruta);
@@ -91,7 +106,7 @@ public class CategoriaDAO {
     public boolean actualizar(int idCategoria, String nombreAnterior, String nombre,
                                String imagenAnterior, Seleccion imagen, int idResponsable) throws SQLException {
 
-        Categoria.validarNombre(nombre);
+        validarNombre(nombre);
 
         return guardarImagen(imagen, imagenAnterior, ruta -> ejecutarCambio(idResponsable, con -> {
             boolean conImagen = verificarEsquemaImagen(con, ruta);
@@ -209,4 +224,16 @@ public class CategoriaDAO {
         return categorias;
     }
 
+    private void validarNombre(String nombre) {
+
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException(
+                    "El nombre de la categoría no puede estar vacío.");
+        }
+
+        if (nombre.length() > 100) {
+            throw new IllegalArgumentException(
+                    "El nombre no puede superar los 100 caracteres.");
+        }
+    }
 }

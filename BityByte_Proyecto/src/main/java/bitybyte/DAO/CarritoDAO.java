@@ -33,6 +33,12 @@ public class CarritoDAO {
                 ON p.ID_Marca = m.ID_Marca
             """;
 
+    public Carrito buscarPorId(int idCarrito) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            return buscarPorId(con, idCarrito);
+        }
+    }
+
     Carrito buscarPorId(Connection con, int idCarrito) throws SQLException {
         validarId(idCarrito);
         return buscarCarrito(

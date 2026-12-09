@@ -17,7 +17,7 @@ public class SuministraDAO {
     private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
     public record Oferta(int idProducto, String ruc, String proveedor, String producto,
-                         boolean proveedorActivo, BigDecimal precio) {}
+                         boolean proveedorActivo, String estadoProducto, BigDecimal precio) {}
 
     public record OfertaCompra(int idProducto, String nombre, EstadoProducto estado, BigDecimal precio) {
         @Override
@@ -68,7 +68,7 @@ public class SuministraDAO {
     public List<Oferta> listar(int idResponsable) throws SQLException {
         String sql = """
                 SELECT s.ID_Producto, s.RUC_Proveedor, pr.Razon_Social, p.Nombre_Producto,
-                       pr.Activo, s.Precio_Compra_Ofrecido
+                       pr.Activo, p.Estado_Producto, s.Precio_Compra_Ofrecido
                 FROM SUMINISTRA s
                 INNER JOIN PROVEEDOR pr ON pr.RUC = s.RUC_Proveedor
                 INNER JOIN PRODUCTO p ON p.ID_Producto = s.ID_Producto
@@ -84,7 +84,7 @@ public class SuministraDAO {
                 while (rs.next()) {
                     ofertas.add(new Oferta(rs.getInt("ID_Producto"), rs.getString("RUC_Proveedor"),
                             rs.getNString("Razon_Social"), rs.getNString("Nombre_Producto"),
-                            rs.getBoolean("Activo"),
+                            rs.getBoolean("Activo"), rs.getNString("Estado_Producto"),
                             rs.getBigDecimal("Precio_Compra_Ofrecido")));
                 }
             }

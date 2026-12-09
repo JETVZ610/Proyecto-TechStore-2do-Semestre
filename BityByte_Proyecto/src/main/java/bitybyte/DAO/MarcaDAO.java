@@ -17,6 +17,25 @@ public class MarcaDAO {
 
     private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
+    public Marca buscarPorId(int idMarca) throws SQLException {
+
+        String sql = "SELECT ID_Marca, Nombre_Marca, Activo "
+                + "FROM MARCA WHERE ID_Marca = ?";
+
+        try (Connection con = Conexion.obtenerConexion(); PreparedStatement ps = con.prepareStatement(sql)) {
+
+            ps.setInt(1, idMarca);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return construirMarca(rs);
+                }
+            }
+        }
+
+        return null;
+    }
+
     public List<Marca> listar(int idResponsable) throws SQLException {
         String sql = "SELECT ID_Marca, Nombre_Marca, Activo "
                 + "FROM MARCA ORDER BY Nombre_Marca";
@@ -40,7 +59,7 @@ public class MarcaDAO {
 
     public Marca insertar(String nombre, int idResponsable) throws SQLException {
 
-        Marca.validarNombre(nombre);
+        validarNombre(nombre);
 
         String sql = "INSERT INTO MARCA (Nombre_Marca, Activo) "
                 + "VALUES (?, 1)";
@@ -69,7 +88,7 @@ public class MarcaDAO {
     public boolean actualizar(int idMarca, String nombreAnterior, String nombre,
                                int idResponsable) throws SQLException {
 
-        Marca.validarNombre(nombre);
+        validarNombre(nombre);
 
         String sql = "UPDATE MARCA "
                 + "SET Nombre_Marca = ? "
@@ -147,4 +166,16 @@ public class MarcaDAO {
         return marcas;
     }
 
+    private void validarNombre(String nombre) {
+
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException(
+                    "El nombre de la marca no puede estar vacío.");
+        }
+
+        if (nombre.length() > 100) {
+            throw new IllegalArgumentException(
+                    "El nombre no puede superar los 100 caracteres.");
+        }
+    }
 }

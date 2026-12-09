@@ -28,6 +28,14 @@ public class PersonaDAO {
             " ORDER BY p.Apellidos, p.Nombres, "
                     + "p.ID_Persona, t.Telefono";
 
+    public Persona buscarPorId(int idPersona) throws SQLException {
+
+        try (Connection con = Conexion.obtenerConexion()) {
+
+            return buscarPorId(con, idPersona);
+        }
+    }
+
     Persona buscarPorId(Connection con, int idPersona) throws SQLException {
 
         validarId(idPersona);
@@ -37,9 +45,15 @@ public class PersonaDAO {
         );
     }
 
+    public Persona buscarPorCedula(String cedula) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            return buscarPorCedula(con, cedula);
+        }
+    }
+
     Persona buscarPorCedula(Connection con, String cedula) throws SQLException {
 
-        Persona.validarCedula(cedula);
+        validarCedula(cedula);
 
         return buscarUna(
                 con, " WHERE p.Cedula = ?", cedula
@@ -55,6 +69,16 @@ public class PersonaDAO {
             return buscarUna(
                     con, " WHERE p.Correo_Electronico = ?", correo
             );
+        }
+    }
+
+    public List<Persona> listar() throws SQLException {
+        try (Connection con = Conexion.obtenerConexion();
+             PreparedStatement ps = con.prepareStatement(
+                     SELECT_BASE + ORDEN);
+             ResultSet rs = ps.executeQuery()) {
+
+            return construirPersonas(rs);
         }
     }
 
@@ -76,7 +100,7 @@ public class PersonaDAO {
 
     Persona buscarParaRegistro(Connection con, String cedula) throws SQLException {
 
-        Persona.validarCedula(cedula);
+        validarCedula(cedula);
 
         String sql = """
                 SELECT ID_Persona
@@ -178,6 +202,37 @@ public class PersonaDAO {
                     "No se pudo recuperar la persona registrada.");}
 
         return persona;
+    }
+
+    public boolean actualizar(int idPersona,
+                              String nombres,
+                              String apellidos,
+                              String correoElectronico,
+                              List<String> telefonos,
+                              Direccion direccion) throws SQLException {
+
+        validarId(idPersona);
+        try (Connection con = Conexion.obtenerConexion()) {
+            con.setAutoCommit(false);
+            try {
+                Persona anterior = buscarPorId(con, idPersona);
+                if (anterior == null) {
+                    con.rollback();
+                    return false;
+                }
+                actualizar(con, anterior.getCedula(), idPersona, nombres, apellidos, correoElectronico,
+                        telefonos, direccion);
+                con.commit();
+                return true;
+            } catch (SQLException | RuntimeException e) {
+                try {
+                    con.rollback();
+                } catch (SQLException errorRollback) {
+                    e.addSuppressed(errorRollback);
+                }
+                throw e;
+            }
+        }
     }
 
     void actualizar(Connection con, String cedula, int idPersona, String nombres, String apellidos,
@@ -367,7 +422,7 @@ public class PersonaDAO {
     }
 
     private Persona validarDatos(String cedula, String nombres, String apellidos, String correo, List<String> telefonos, Direccion direccion){
-        Persona.validarCedula(cedula);
+        validarCedula(cedula);
 
         Persona datos = new Persona(
                 0, cedula, nombres, apellidos,
@@ -398,6 +453,13 @@ public class PersonaDAO {
             validarTexto(telefono, 15, "El teléfono");}
 
         return datos;
+    }
+
+    private void validarCedula(String cedula) {
+
+        if (cedula == null || !cedula.matches("[0-9]{10}")) {
+            throw new IllegalArgumentException(
+                    "La cédula debe contener 10 dígitos.");}
     }
 
     private void validarId(int id) {

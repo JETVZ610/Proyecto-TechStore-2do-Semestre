@@ -24,7 +24,7 @@ public class CompraDAO {
     private final TasaIVADAO tasaIVADAO = new TasaIVADAO();
     public record DatosCompra(List<OfertaCompra> ofertas, IVA iva) {}
     public record LineaCompra(OfertaCompra oferta, int cantidad, BigDecimal precioVenta, Integer stockMinimo) {}
-    public record Movimiento(String producto, int cantidad, BigDecimal precioUnitario) {
+    public record Movimiento(int idProducto, String producto, int cantidad, BigDecimal precioUnitario) {
         public BigDecimal subtotal() {
             return precioUnitario.multiply(BigDecimal.valueOf(cantidad));
         }
@@ -186,7 +186,7 @@ public class CompraDAO {
     public List<CompraRegistrada> listarHistorial(String ruc, int idResponsable) throws SQLException {
         String sql = """
                 SELECT c.ID_Compra, c.Fecha_Compra, e.Cod_Empleado, i.Porcentaje,
-                       p.Nombre_Producto, d.Cantidad, d.Precio_Unitario_Compra
+                       d.ID_Producto, p.Nombre_Producto, d.Cantidad, d.Precio_Unitario_Compra
                 FROM COMPRA c
                 INNER JOIN EMPLEADO e ON e.ID_Persona = c.ID_Persona_Empleado
                 INNER JOIN TASA_IVA i ON i.ID_IVA = c.ID_IVA
@@ -216,7 +216,7 @@ public class CompraDAO {
             BigDecimal porcentaje = rs.getBigDecimal("Porcentaje");
             List<Movimiento> detalles = new ArrayList<>();
             do {
-                detalles.add(new Movimiento(rs.getNString("Nombre_Producto"),
+                detalles.add(new Movimiento(rs.getInt("ID_Producto"), rs.getNString("Nombre_Producto"),
                         rs.getInt("Cantidad"), rs.getBigDecimal("Precio_Unitario_Compra")));
                 hayFila = rs.next();
             } while (hayFila && rs.getInt("ID_Compra") == id);

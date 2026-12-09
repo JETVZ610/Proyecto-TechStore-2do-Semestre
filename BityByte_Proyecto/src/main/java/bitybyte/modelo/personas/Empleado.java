@@ -56,8 +56,6 @@ public class Empleado implements Autenticable, Desactivable {
 
     public boolean puedeRealizar(OperacionEmpleado operacion){return activo && rol.permiteOperacion(operacion);}
 
-    public String getHashContrasena() {return contrasena;}
-
     @Override
     public boolean validarCredenciales(String contrasena) {
         return activo && SeguridadContrasenas.verificar(

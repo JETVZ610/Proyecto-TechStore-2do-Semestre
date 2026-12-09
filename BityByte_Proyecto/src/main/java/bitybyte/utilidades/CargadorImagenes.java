@@ -56,6 +56,10 @@ public final class CargadorImagenes {
         }
     }
 
+    public static Seleccion seleccionar(Path archivo) throws IOException {
+        return seleccionar(archivo, 140, 95);
+    }
+
     public static Seleccion seleccionar(Path archivo, int ancho, int alto) throws IOException {
         String nombre = archivo.getFileName().toString();
         int punto = nombre.lastIndexOf('.');
@@ -80,7 +84,7 @@ public final class CargadorImagenes {
                 }
                 lector.setInput(entrada, true, true);
                 ImageIcon vistaPrevia = escalar(lector.read(0), ancho, alto);
-                return new Seleccion(formato.equals("jpeg") ? "jpg" : "png", contenido, vistaPrevia);
+                return new Seleccion(nombre, formato.equals("jpeg") ? "jpg" : "png", contenido, vistaPrevia);
             } finally {
                 lector.dispose();
             }
@@ -191,16 +195,19 @@ public final class CargadorImagenes {
     }
 
     public static final class Seleccion {
+        private final String nombre;
         private final String extension;
         private final byte[] contenido;
         private final ImageIcon vistaPrevia;
 
-        private Seleccion(String extension, byte[] contenido, ImageIcon vistaPrevia) {
+        private Seleccion(String nombre, String extension, byte[] contenido, ImageIcon vistaPrevia) {
+            this.nombre = nombre;
             this.extension = extension;
             this.contenido = contenido;
             this.vistaPrevia = vistaPrevia;
         }
 
+        public String getNombre() { return nombre; }
         public ImageIcon getVistaPrevia() { return vistaPrevia; }
     }
 }

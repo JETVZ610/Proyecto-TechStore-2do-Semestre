@@ -14,6 +14,13 @@ public class ClienteDAO {
     private final PersonaDAO personaDAO = new PersonaDAO();
     private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
 
+    public Cliente buscarPorId(int idPersona) throws SQLException {
+
+        try (Connection con = Conexion.obtenerConexion()) {
+            return buscarPorId(con, idPersona);
+        }
+    }
+
     Cliente buscarPorId(Connection con, int idPersona) throws SQLException {
 
         if (idPersona <= 0) {
@@ -31,6 +38,22 @@ public class ClienteDAO {
         }
 
         return new Cliente(persona);
+    }
+
+    public Cliente buscarPorCedula(String cedula) throws SQLException {
+
+        try (Connection con = Conexion.obtenerConexion()) {
+
+            Persona persona = personaDAO.buscarPorCedula(
+                    con, cedula
+            );
+
+            if (persona == null) {
+                return null;
+            }
+
+            return buscarPorId(con, persona.getIdPersona());
+        }
     }
 
     public List<Cliente> listar() throws SQLException {
