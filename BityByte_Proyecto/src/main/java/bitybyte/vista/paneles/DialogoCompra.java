@@ -16,7 +16,6 @@ import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BotonDegradado;
 import bitybyte.vista.componentes.BotonVisual;
 import bitybyte.vista.paneles.RejillaProductosOfrecidos.ControlCompra;
-import bitybyte.vista.paneles.RejillaProductosOfrecidos.Ficha;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -33,7 +32,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 final class DialogoCompra extends JDialog {
-    private record Datos(DatosCompra compra, List<Ficha> fichas) {}
+    private record Datos(DatosCompra compra, List<Producto> fichas) {}
 
     private static final class Borrador {
         int cantidad;
@@ -199,8 +198,8 @@ final class DialogoCompra extends JDialog {
             int empleado = sesion.getIdPersona();
             DatosCompra datos = dao.preparar(elegido.getRuc(), empleado);
             var disponibles = datos.ofertas().stream().map(OfertaCompra::idProducto).collect(Collectors.toSet());
-            List<Ficha> fichas = new ProductoDAO().listar(empleado).stream()
-                    .filter(producto -> disponibles.contains(producto.getIdProducto())).map(Ficha::de).toList();
+            List<Producto> fichas = new ProductoDAO().listar(empleado).stream()
+                    .filter(producto -> disponibles.contains(producto.getIdProducto())).toList();
             return new Datos(datos, fichas);
         }, datos -> {
             ofertas = datos.compra().ofertas().stream().collect(Collectors.toMap(OfertaCompra::idProducto, o -> o));

@@ -1,7 +1,6 @@
 package bitybyte.vista.paneles;
 
 import bitybyte.modelo.inventario.Producto;
-import bitybyte.utilidades.CargadorImagenes;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BotonVisual;
 
@@ -20,19 +19,14 @@ final class RejillaProductosOfrecidos extends JPanel implements Scrollable {
     private static final int ALTO_TARJETA = 139;
     private static final int ESPACIO = 10;
 
-    record Ficha(Producto producto, ImageIcon imagen) {
-        static Ficha de(Producto producto) {
-            return new Ficha(producto, CargadorImagenes.cargar(producto.getImagenProducto(), 100, 77));
-        }
-    }
-
     record ControlCompra(String precio, JComponent cantidad, boolean seleccionado) {}
 
     private final GridLayout cuadricula = new GridLayout(0, 3, ESPACIO, ESPACIO);
     private final Consumer<Producto> alSeleccionar;
     private final Function<Producto, ControlCompra> prepararCompra;
     private final Map<Integer, Tarjeta> tarjetas = new HashMap<>();
-    private List<Ficha> fichas = List.of();
+    private final MiniaturasVisibles miniaturas = new MiniaturasVisibles(this);
+    private List<Producto> fichas = List.of();
     private Producto seleccionado;
     private String aviso = "No hay productos.";
     private boolean oscuro;
@@ -62,11 +56,11 @@ final class RejillaProductosOfrecidos extends JPanel implements Scrollable {
         });
     }
 
-    void mostrar(List<Ficha> fichas, String aviso) {
+    void mostrar(List<Producto> fichas, String aviso) {
         this.fichas = fichas;
         this.aviso = aviso;
         int id = seleccionado == null ? 0 : seleccionado.getIdProducto();
-        seleccionado = fichas.stream().map(Ficha::producto)
+        seleccionado = fichas.stream()
                 .filter(producto -> producto.getIdProducto() == id).findFirst().orElse(null);
         reconstruir();
         if (prepararCompra == null) {
@@ -92,27 +86,30 @@ final class RejillaProductosOfrecidos extends JPanel implements Scrollable {
     }
 
     private void reconstruir() {
+        miniaturas.limpiar();
         removeAll();
         tarjetas.clear();
         ButtonGroup grupo = new ButtonGroup();
-        for (Ficha ficha : fichas) {
-            ControlCompra compra = prepararCompra == null ? null : prepararCompra.apply(ficha.producto());
-            Tarjeta tarjeta = new Tarjeta(ficha, compra);
+        for (Producto producto : fichas) {
+            ControlCompra compra = prepararCompra == null ? null : prepararCompra.apply(producto);
+            Tarjeta tarjeta = new Tarjeta(producto, compra);
             if (compra == null) {
                 grupo.add(tarjeta);
-                tarjeta.setSelected(ficha.producto() == seleccionado);
+                tarjeta.setSelected(producto == seleccionado);
             } else {
                 tarjeta.setSelected(compra.seleccionado());
-                tarjetas.put(ficha.producto().getIdProducto(), tarjeta);
+                tarjetas.put(producto.getIdProducto(), tarjeta);
             }
             tarjeta.addActionListener(e -> {
-                seleccionado = ficha.producto();
+                seleccionado = producto;
                 alSeleccionar.accept(seleccionado);
             });
             add(tarjeta);
+            miniaturas.registrar(tarjeta, producto.getImagenProducto(), 100, 77, tarjeta::mostrarImagen);
         }
         revalidate();
         repaint();
+        miniaturas.programar();
     }
 
     @Override protected void paintComponent(Graphics g) {
@@ -145,19 +142,20 @@ final class RejillaProductosOfrecidos extends JPanel implements Scrollable {
     @Override public boolean getScrollableTracksViewportHeight() { return false; }
 
     private final class Tarjeta extends JToggleButton {
-        Tarjeta(Ficha ficha, ControlCompra compra) {
+        private final JLabel imagen = new JLabel("Sin imagen", SwingConstants.CENTER);
+
+        Tarjeta(Producto producto, ControlCompra compra) {
             setLayout(new BorderLayout(0, 2));
             setContentAreaFilled(false);
             setOpaque(false);
             setRolloverEnabled(true);
             setBorder(BorderFactory.createEmptyBorder(9, 8, 10, 8));
             setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-            String nombre = ficha.producto().getNombre();
-            String estado = compra == null ? etiquetaEstado(ficha.producto()) : ficha.producto().getCategoria().getNombre();
+            String nombre = producto.getNombre();
+            String estado = compra == null ? etiquetaEstado(producto) : producto.getCategoria().getNombre();
             setToolTipText(nombre);
             getAccessibleContext().setAccessibleName(nombre + " · " + estado);
             Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
-            JLabel imagen = new JLabel(ficha.imagen() == null ? "Sin imagen" : "", ficha.imagen(), SwingConstants.CENTER);
             imagen.setFont(Tema.FUENTE_PEQUENA);
             imagen.setForeground(paleta.textoSecundario());
             add(imagen, BorderLayout.CENTER);
@@ -188,6 +186,11 @@ final class RejillaProductosOfrecidos extends JPanel implements Scrollable {
                 @Override public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
                 @Override public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
             });
+        }
+
+        void mostrarImagen(ImageIcon foto) {
+            imagen.setIcon(foto);
+            imagen.setText(foto == null ? "Sin imagen" : "");
         }
 
         @Override public void paint(Graphics g) {

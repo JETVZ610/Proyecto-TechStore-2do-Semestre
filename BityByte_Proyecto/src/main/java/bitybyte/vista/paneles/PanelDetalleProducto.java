@@ -17,7 +17,6 @@ import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutionException;
 import java.util.function.IntConsumer;
 
 public class PanelDetalleProducto extends JPanel {
@@ -314,27 +313,14 @@ public class PanelDetalleProducto extends JPanel {
     }
 
     private void cargarImagen(String ruta) {
-        new SwingWorker<ImageIcon, Void>() {
-            @Override
-            protected ImageIcon doInBackground() {
-                return CargadorImagenes.cargar(ruta, 960, 864);
-            }
-
-            @Override
-            protected void done() {
-                try {
-                    ImageIcon imagen = get();
-                    if (imagen != null) {
-                        foto.imagen = imagen;
-                        foto.repaint();
-                    }
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (ExecutionException e) {
+        if (ruta != null && !ruta.isBlank()) {
+            CargadorImagenes.cargarEnSegundoPlano(() -> CargadorImagenes.cargar(ruta, 960, 864), imagen -> {
+                if (imagen != null) {
+                    foto.imagen = imagen;
                     foto.repaint();
                 }
-            }
-        }.execute();
+            });
+        }
     }
 
     private static void pintarSuperficie(Graphics g, int ancho, int alto, Color color, int arco) {

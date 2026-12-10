@@ -7,14 +7,16 @@ import net.miginfocom.swing.MigLayout;
 import javax.swing.*;
 import java.awt.*;
 import java.util.Locale;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public class TarjetaProducto extends JPanel {
     private final BotonVisual detalle = new BotonVisual("");
     private final Color fondo;
+    private final JLabel foto;
 
-    public TarjetaProducto(Producto producto, ImageIcon imagen, boolean oscuro, boolean puedeComprar,
-                           Consumer<Producto> alVerDetalle, Consumer<Producto> alComprar) {
+    public TarjetaProducto(Producto producto, boolean oscuro, boolean puedeComprar,
+                           BiConsumer<Producto, ImageIcon> alVerDetalle, Consumer<Producto> alComprar) {
         super(new BorderLayout());
         setOpaque(false);
         Color texto = Color.decode(oscuro ? "#F1F5F9" : "#172033");
@@ -28,10 +30,8 @@ public class TarjetaProducto extends JPanel {
         detalle.addChangeListener(e -> repaint());
         detalle.getAccessibleContext().setAccessibleName("Ver detalle de " + producto.getNombre());
         detalle.setToolTipText(producto.getNombre());
-        detalle.addActionListener(e -> alVerDetalle.accept(producto));
-
-        JLabel foto = etiqueta(imagen == null ? "Sin imagen" : "", 12, false, secundario);
-        foto.setIcon(imagen);
+        foto = etiqueta("Sin imagen", 12, false, secundario);
+        detalle.addActionListener(e -> alVerDetalle.accept(producto, (ImageIcon) foto.getIcon()));
         foto.setHorizontalAlignment(SwingConstants.CENTER);
         detalle.add(foto, "h 125px!, growx");
         JPanel importes = new JPanel(new MigLayout("insets 0, wrap 1, gapy 4", "[grow,fill]"));
@@ -86,6 +86,11 @@ public class TarjetaProducto extends JPanel {
 
     public void habilitarCompra(boolean habilitada) {
         comprar.setEnabled(habilitada && disponibleParaCompra);
+    }
+
+    public void mostrarImagen(ImageIcon imagen) {
+        foto.setIcon(imagen);
+        foto.setText(imagen == null ? "Sin imagen" : "");
     }
 
     private final BotonVisual comprar;

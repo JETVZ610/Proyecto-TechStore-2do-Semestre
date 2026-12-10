@@ -4,7 +4,6 @@ import bitybyte.DAO.CarritoDAO;
 import bitybyte.DAO.ProductoDAO;
 import bitybyte.modelo.inventario.Producto;
 import bitybyte.sesion.Sesion;
-import bitybyte.utilidades.CargadorImagenes;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.TarjetaProducto;
 import bitybyte.vista.componentes.BotonVisual;
@@ -17,7 +16,6 @@ import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -76,20 +74,14 @@ public class PanelCatalogo extends JPanel {
 
     private final GridLayout distribucionTarjetas = new GridLayout(0, 3, 12, 14);
     private final JPanel tarjetas = new JPanel(distribucionTarjetas);
+    private final MiniaturasVisibles miniaturas = new MiniaturasVisibles(tarjetas);
 
     private List<Producto> productos = List.of();
-
-    private Map<Integer, ImageIcon> imagenes =
-            new HashMap<>();
 
     private boolean cargando;
     private boolean agregando;
     private boolean actualizandoFiltros;
 
-    private record DatosCatalogo(
-            List<Producto> productos,
-            Map<Integer, ImageIcon> imagenes) {
-    }
 
     public PanelCatalogo(Sesion sesion) {
 
@@ -304,33 +296,13 @@ public class PanelCatalogo extends JPanel {
 
         lblResultados.setText("Cargando productos...");
 
-        SwingWorker<DatosCatalogo, Void> worker =
+        SwingWorker<List<Producto>, Void> worker =
                 new SwingWorker<>() {
 
                     @Override
-                    protected DatosCatalogo doInBackground()
+                    protected List<Producto> doInBackground()
                             throws Exception {
-
-                        List<Producto> lista =
-                                productoDAO.listarActivos();
-
-                        Map<Integer, ImageIcon> nuevasImagenes =
-                                new HashMap<>();
-
-                        for (Producto producto : lista) {
-
-                            nuevasImagenes.put(
-                                    producto.getIdProducto(),
-                                    CargadorImagenes.cargar(
-                                            producto.getImagenProducto(),
-                                            100,
-                                            120
-                                    )
-                            );
-                        }
-
-                        return new DatosCatalogo(
-                                lista, nuevasImagenes);
+                        return productoDAO.listarActivos();
                     }
 
                     @Override
@@ -342,10 +314,7 @@ public class PanelCatalogo extends JPanel {
 
                         try {
 
-                            DatosCatalogo datos = get();
-
-                            productos = datos.productos();
-                            imagenes = datos.imagenes();
+                            productos = get();
 
                             cargarCategorias();
                             filtrarProductos();
@@ -516,26 +485,30 @@ public class PanelCatalogo extends JPanel {
         int tamanoPagina = productosPorPagina();
         int totalPaginas = Math.max(1, (filtrados.size() + tamanoPagina - 1) / tamanoPagina);
         pagina = Math.max(0, Math.min(pagina, totalPaginas - 1));
+        miniaturas.limpiar();
         tarjetas.removeAll();
         int inicio = pagina * tamanoPagina;
         for (Producto producto : filtrados.subList(inicio, Math.min(inicio + tamanoPagina, filtrados.size()))) {
-            tarjetas.add(new TarjetaProducto(producto, imagenes.get(producto.getIdProducto()), oscuro,
-                    !agregando && !cargando, this::mostrarDetalle, p -> agregarAlCarrito(p, 1, null, true)));
+            TarjetaProducto tarjeta = new TarjetaProducto(producto, oscuro, !agregando && !cargando,
+                    this::mostrarDetalle, p -> agregarAlCarrito(p, 1, null, true));
+            tarjetas.add(tarjeta);
+            miniaturas.registrar(tarjeta, producto.getImagenProducto(), 100, 120, tarjeta::mostrarImagen);
         }
         lblPagina.setText(filtrados.isEmpty() ? " " : (pagina + 1) + " / " + totalPaginas);
         anterior.setEnabled(pagina > 0);
         siguiente.setEnabled(pagina + 1 < totalPaginas);
         tarjetas.revalidate();
         tarjetas.repaint();
+        miniaturas.programar();
     }
 
-    private void mostrarDetalle(Producto producto) {
+    private void mostrarDetalle(Producto producto, ImageIcon imagen) {
 
         if (cargando || agregando) {
             return;
         }
 
-        mostrarDetalle(producto, imagenes.get(producto.getIdProducto()), this::volverAlCatalogo);
+        mostrarDetalle(producto, imagen, this::volverAlCatalogo);
     }
 
     private void mostrarDetalle(Producto producto, ImageIcon imagen, Runnable volver) {
@@ -668,7 +641,6 @@ public class PanelCatalogo extends JPanel {
     private void mostrarErrorCarga() {
 
         productos = List.of();
-        imagenes.clear();
 
         filtrados = List.of();
         mostrarPagina();

@@ -11,7 +11,6 @@ import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BotonDegradado;
 import bitybyte.vista.componentes.BotonVisual;
-import bitybyte.vista.paneles.RejillaProductosOfrecidos.Ficha;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -38,7 +37,7 @@ final class DialogoOfertas extends JDialog {
     private final JButton actualizar = new BotonVisual("Actualizar");
     private final JButton editar = new BotonDegradado("Editar Precio", false, 18);
     private final JButton agregar = new BotonDegradado("Agregar Producto Ofrecido", true, 18);
-    private List<Ficha> fichas = List.of();
+    private List<Producto> fichas = List.of();
     private List<Producto> disponibles = List.of();
     private Map<Integer, Oferta> ofertas = Map.of();
     private Producto seleccionado;
@@ -46,7 +45,7 @@ final class DialogoOfertas extends JDialog {
     private boolean cargado;
     private boolean modificado;
 
-    private record Datos(List<Ficha> fichas, List<Producto> disponibles, Map<Integer, Oferta> ofertas) {}
+    private record Datos(List<Producto> fichas, List<Producto> disponibles, Map<Integer, Oferta> ofertas) {}
     private record OpcionProducto(Producto producto, String texto) {
         @Override public String toString() { return texto; }
     }
@@ -133,8 +132,8 @@ final class DialogoOfertas extends JDialog {
                     .filter(oferta -> oferta.ruc().equals(proveedor.getRuc()))
                     .collect(Collectors.toMap(Oferta::idProducto, oferta -> oferta));
             List<Producto> productos = new ProductoDAO().listar(empleado);
-            List<Ficha> ofrecidos = productos.stream().filter(producto -> actuales.containsKey(producto.getIdProducto()))
-                    .map(Ficha::de).toList();
+            List<Producto> ofrecidos = productos.stream()
+                    .filter(producto -> actuales.containsKey(producto.getIdProducto())).toList();
             List<Producto> aptos = productos.stream()
                     .filter(producto -> producto.getEstado() != EstadoProducto.DESCONTINUADO
                             && !actuales.containsKey(producto.getIdProducto()))
@@ -152,7 +151,7 @@ final class DialogoOfertas extends JDialog {
 
     private void filtrar() {
         String texto = buscar.getText().trim().toLowerCase(Locale.ROOT);
-        rejilla.mostrar(fichas.stream().filter(ficha -> ficha.producto().getNombre().toLowerCase(Locale.ROOT)
+        rejilla.mostrar(fichas.stream().filter(producto -> producto.getNombre().toLowerCase(Locale.ROOT)
                 .contains(texto)).toList(), cargado ? "No hay ofertas para esta búsqueda." : " ");
     }
 

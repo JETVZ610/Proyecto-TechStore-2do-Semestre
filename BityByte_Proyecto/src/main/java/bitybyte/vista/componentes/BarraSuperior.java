@@ -19,9 +19,8 @@ public class BarraSuperior extends JPanel {
         marca.setOpaque(false);
         menu = BarraTienda.icono(new BarraTienda.Icono("menu"), "Abrir menú", alternarMenu);
         marca.add(menu);
-        ImageIcon original = new ImageIcon(getClass().getResource("/marca/isotipo-oscuro.png"));
         JLabel logo = new JLabel("<html>Bit<span style='color:#1BB6D3'>&amp;</span>Byte</html>",
-                new ImageIcon(original.getImage().getScaledInstance(58, 58, Image.SCALE_SMOOTH)), SwingConstants.LEFT);
+                PanelMarcaAcceso.isotipoBarra(), SwingConstants.LEFT);
         logo.setIconTextGap(9);
         logo.setFont(Tema.fuenteTechnoma(36));
         logo.setForeground(Color.WHITE);

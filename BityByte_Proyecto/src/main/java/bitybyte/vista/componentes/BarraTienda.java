@@ -25,8 +25,7 @@ public class BarraTienda extends JPanel {
         super(new BorderLayout(12, 0));
         setBorder(BorderFactory.createEmptyBorder(10, 24, 10, 24));
         setOpaque(false);
-        ImageIcon imagen = new ImageIcon(BarraTienda.class.getResource("/marca/isotipo-oscuro.png"));
-        JButton marca = icono(new ImageIcon(imagen.getImage().getScaledInstance(58, 58, Image.SCALE_SMOOTH)),
+        JButton marca = icono(PanelMarcaAcceso.isotipoBarra(),
                 "Bit&Byte · Inicio", inicio);
         marca.setLayout(new BorderLayout());
         marca.setIconTextGap(9);

@@ -37,7 +37,7 @@ public class PanelInicioCliente extends JPanel {
     private static final int FILAS_CATEGORIAS_POR_PAGINA = 10;
     private static final int ANCHO_TARJETA_CATEGORIA = 220;
     private static final int ESPACIO_ENTRE_CATEGORIAS = 26;
-    private record Tarjeta(String nombre, String detalle, String etiqueta, ImageIcon imagen, Runnable abrir) {}
+    private record Tarjeta(String nombre, String detalle, String etiqueta, String ruta, Consumer<ImageIcon> abrir) {}
 
     private final JPanel cabecera = new JPanel(new BorderLayout());
     private final JPanel categorias = new JPanel(new GridLayout(1, 0, 14, 0));
@@ -54,6 +54,10 @@ public class PanelInicioCliente extends JPanel {
     private final JPanel paginacionCategorias = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 0));
     private final JScrollPane scrollCategorias = new JScrollPane(paginaCategorias);
     private final JPanel pagina = new PaginaInicio();
+    private final ImagenHero imagenHero = new ImagenHero();
+    private final Map<JPanel, MiniaturasVisibles> miniaturas = Map.of(
+            categorias, new MiniaturasVisibles(categorias), destacados, new MiniaturasVisibles(destacados),
+            listaCategorias, new MiniaturasVisibles(listaCategorias));
     private final Map<JPanel, List<Tarjeta>> tarjetasCargadas = new HashMap<>();
     private Color superficie;
     private Color tarjeta;
@@ -238,12 +242,9 @@ public class PanelInicioCliente extends JPanel {
         if (limite == 4) {
             datos = datos.sorted(Comparator.comparing(c -> rutaCategoria(c) == null));
         }
-        int ancho = limite == 4 ? 236 : 202;
-        int alto = limite == 4 ? 184 : 158;
         return datos.limit(limite)
                 .map(c -> new Tarjeta(c.getNombre(), null, null,
-                        CargadorImagenes.cargar(rutaCategoria(c), ancho, alto),
-                        () -> abrirCategoria.accept(c))).toList();
+                        rutaCategoria(c), imagen -> abrirCategoria.accept(c))).toList();
     }
 
     private String rutaCategoria(Categoria categoria) {
@@ -264,19 +265,15 @@ public class PanelInicioCliente extends JPanel {
         NumberFormat moneda = NumberFormat.getCurrencyInstance(Locale.US);
         return new InicioClienteDAO().listarDestacados().stream().map(d -> {
             Producto p = d.producto();
-            ImageIcon foto = imagen(p.getImagenProducto());
             return new Tarjeta(p.getNombre(), moneda.format(p.getPrecioVenta()), d.etiqueta(),
-                    foto, () -> abrirProducto.accept(p, foto));
+                    p.getImagenProducto(), imagen -> abrirProducto.accept(p, imagen));
         }).toList();
-    }
-
-    private ImageIcon imagen(String ruta) {
-        return CargadorImagenes.cargar(ruta, 236, 190);
     }
 
     private void cargar(JPanel destino, Callable<List<Tarjeta>> consulta, Runnable reintentar) {
         boolean esListado = destino == listaCategorias;
         tarjetasCargadas.remove(destino);
+        miniaturas.get(destino).limpiar();
         destino.removeAll();
         destino.add(etiqueta("Cargando…", 15, false, secundario), esListado ? "span" : null);
         destino.revalidate();
@@ -314,6 +311,8 @@ public class PanelInicioCliente extends JPanel {
     }
 
     private void dibujarTarjetas(JPanel destino, List<Tarjeta> datos) {
+        MiniaturasVisibles carga = miniaturas.get(destino);
+        carga.limpiar();
         destino.removeAll();
         boolean esListado = destino == listaCategorias;
         List<Tarjeta> visibles = datos;
@@ -329,7 +328,7 @@ public class PanelInicioCliente extends JPanel {
             paginacionCategorias.setVisible(paginas > 1);
         }
         for (Tarjeta dato : visibles) {
-            destino.add(crearTarjeta(dato, esListado), esListado ? "h 224px!" : null);
+            destino.add(crearTarjeta(dato, esListado, carga), esListado ? "h 224px!" : null);
         }
         if (datos.isEmpty()) {
             destino.add(etiqueta(esListado ? "Aún no hay categorías." : "Aún no hay elementos.",
@@ -337,6 +336,7 @@ public class PanelInicioCliente extends JPanel {
         }
         destino.revalidate();
         destino.repaint();
+        carga.programar();
     }
 
     private void agregarReintento(JPanel destino, Runnable reintentar) {
@@ -370,7 +370,7 @@ public class PanelInicioCliente extends JPanel {
         mensaje.add(comprar, "w 238px!, h 63px!, gapbottom 6");
         mensaje.add(new JLabel());
         promocion.add(mensaje, BorderLayout.WEST);
-        promocion.add(new ImagenHero(), BorderLayout.CENTER);
+        promocion.add(imagenHero, BorderLayout.CENTER);
         hero.add(promocion, BorderLayout.CENTER);
         return hero;
     }
@@ -428,7 +428,7 @@ public class PanelInicioCliente extends JPanel {
         return panel;
     }
 
-    private JButton crearTarjeta(Tarjeta dato, boolean esListado) {
+    private JButton crearTarjeta(Tarjeta dato, boolean esListado, MiniaturasVisibles carga) {
         BotonVisual boton = new BotonVisual("");
         boolean categoria = dato.detalle() == null;
         String filas = categoria ? "[0:172px,grow,fill][]" : "[][0:170px,grow,fill][][25px!]";
@@ -452,16 +452,15 @@ public class PanelInicioCliente extends JPanel {
             }
             boton.add(estado, "al left");
         }
-        if (dato.imagen() != null) {
-            boton.add(new ImagenTarjeta(dato.imagen()), "grow");
-        } else {
-            boton.add(etiqueta("Sin imagen", 13, false, secundario));
-        }
+        ImagenTarjeta foto = new ImagenTarjeta(secundario);
+        boton.add(foto, "grow");
+        carga.registrar(boton, dato.ruta(), esListado ? 202 : 236,
+                esListado ? 158 : categoria ? 184 : 190, foto::mostrarImagen);
         boton.add(new NombreTarjeta(dato.nombre(), esListado ? 18 : 15, categoria ? 64 : 42, texto), "growx, wmin 0");
         if (!categoria) {
             boton.add(etiqueta(dato.detalle(), 16, true, texto), "growx, align center");
         }
-        boton.addActionListener(e -> dato.abrir().run());
+        boton.addActionListener(e -> dato.abrir().accept(foto.imagen));
         return boton;
     }
 
@@ -540,13 +539,28 @@ public class PanelInicioCliente extends JPanel {
     }
 
     private static class ImagenTarjeta extends JComponent {
-        private final ImageIcon imagen;
+        private ImageIcon imagen;
 
-        ImagenTarjeta(ImageIcon imagen) {
+        ImagenTarjeta(Color texto) {
+            setForeground(texto);
+            setFont(Tema.fuenteInter(13));
+        }
+
+        void mostrarImagen(ImageIcon imagen) {
             this.imagen = imagen;
+            repaint();
         }
 
         @Override protected void paintComponent(Graphics g) {
+            if (imagen == null) {
+                String mensaje = "Sin imagen";
+                g.setFont(getFont());
+                g.setColor(getForeground());
+                FontMetrics medidas = g.getFontMetrics();
+                g.drawString(mensaje, (getWidth() - medidas.stringWidth(mensaje)) / 2,
+                        (getHeight() - medidas.getHeight()) / 2 + medidas.getAscent());
+                return;
+            }
             double escala = Math.min((double) getWidth() / imagen.getIconWidth(),
                     (double) getHeight() / imagen.getIconHeight());
             int ancho = (int) (imagen.getIconWidth() * escala);
@@ -616,18 +630,28 @@ public class PanelInicioCliente extends JPanel {
     }
 
     private static class ImagenHero extends JComponent {
-        private final Image imagen = new ImageIcon(
-                PanelInicioCliente.class.getResource("/marca/perifericos-inicio.png")).getImage();
+        private ImageIcon imagen;
+
+        ImagenHero() {
+            CargadorImagenes.cargarEnSegundoPlano(() -> CargadorImagenes.cargarMarca("perifericos-inicio.png", 560, 422),
+                    icono -> {
+                        imagen = icono;
+                        repaint();
+                    });
+        }
 
         @Override
         protected void paintComponent(Graphics g) {
-            double escala = Math.min((double) getWidth() / imagen.getWidth(this),
-                    (double) getHeight() / imagen.getHeight(this));
-            int ancho = (int) (imagen.getWidth(this) * escala);
-            int alto = (int) (imagen.getHeight(this) * escala);
+            if (imagen == null) {
+                return;
+            }
+            double escala = Math.min((double) getWidth() / imagen.getIconWidth(),
+                    (double) getHeight() / imagen.getIconHeight());
+            int ancho = (int) (imagen.getIconWidth() * escala);
+            int alto = (int) (imagen.getIconHeight() * escala);
             Graphics2D dibujo = (Graphics2D) g.create();
             dibujo.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            dibujo.drawImage(imagen, getWidth() - ancho, (getHeight() - alto) / 2, ancho, alto, this);
+            dibujo.drawImage(imagen.getImage(), getWidth() - ancho, (getHeight() - alto) / 2, ancho, alto, this);
             dibujo.dispose();
         }
     }

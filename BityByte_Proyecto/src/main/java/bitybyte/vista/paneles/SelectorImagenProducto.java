@@ -22,6 +22,7 @@ class SelectorImagenProducto extends JPanel {
     private final JButton botonVistaPrevia;
     private Seleccion seleccion;
     private boolean cargando;
+    private boolean cargandoVistaInicial;
     private boolean habilitado = true;
     private final boolean soloPng;
     private boolean tieneImagen;
@@ -39,9 +40,6 @@ class SelectorImagenProducto extends JPanel {
         super(new BorderLayout(8, 0));
         this.soloPng = soloPng;
         setOpaque(false);
-
-        ImageIcon imagen = CargadorImagenes.cargar(rutaActual, paraEdicion ? 212 : 140, paraEdicion ? 174 : 95);
-        tieneImagen = imagen != null;
 
         JPanel acciones = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
         acciones.setOpaque(false);
@@ -92,7 +90,17 @@ class SelectorImagenProducto extends JPanel {
             add(vistaPrevia, BorderLayout.WEST);
             add(acciones, BorderLayout.CENTER);
         }
-        mostrarVistaPrevia(imagen, rutaActual);
+        cargandoVistaInicial = rutaActual != null && !rutaActual.isBlank();
+        mostrarVistaPrevia(null, rutaActual);
+        if (cargandoVistaInicial) {
+            CargadorImagenes.cargarEnSegundoPlano(
+                    () -> CargadorImagenes.cargar(rutaActual, paraEdicion ? 212 : 140, paraEdicion ? 174 : 95),
+                    imagen -> {
+                        cargandoVistaInicial = false;
+                        tieneImagen = imagen != null;
+                        mostrarVistaPrevia(imagen, rutaActual);
+                    });
+        }
 
         btnElegir.addActionListener(e -> elegirImagen());
     }
@@ -174,9 +182,10 @@ class SelectorImagenProducto extends JPanel {
         if (!cargando) {
             btnElegir.setText(tieneImagen ? "Cambiar imagen" : "Elegir imagen");
         }
-        btnElegir.setEnabled(habilitado && !cargando);
+        boolean puedeElegir = habilitado && !cargando && !cargandoVistaInicial;
+        btnElegir.setEnabled(puedeElegir);
         if (botonVistaPrevia != null) {
-            botonVistaPrevia.setEnabled(!soloPng && habilitado && !cargando && tieneImagen);
+            botonVistaPrevia.setEnabled(!soloPng && puedeElegir && tieneImagen);
         }
     }
 

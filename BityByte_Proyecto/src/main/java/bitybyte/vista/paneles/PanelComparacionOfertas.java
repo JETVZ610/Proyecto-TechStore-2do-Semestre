@@ -8,7 +8,6 @@ import bitybyte.modelo.inventario.Producto;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.BotonDegradado;
-import bitybyte.vista.paneles.RejillaProductosOfrecidos.Ficha;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -42,14 +41,14 @@ final class PanelComparacionOfertas extends JPanel {
     private final JLabel tituloProductos;
     private final JButton editar = new BotonDegradado("Editar producto ofrecido", true, 19);
     private Producto seleccionado;
-    private List<Ficha> fichas = List.of();
+    private List<Producto> fichas = List.of();
     private Map<Integer, List<Oferta>> ofertas = Map.of();
     private boolean oscuro;
     private boolean actualizandoCategorias;
     private boolean cargando;
     private int version;
 
-    private record Datos(List<Ficha> fichas, Map<Integer, List<Oferta>> ofertas) {}
+    private record Datos(List<Producto> fichas, Map<Integer, List<Oferta>> ofertas) {}
 
     PanelComparacionOfertas(Sesion sesion, boolean oscuro, Consumer<Producto> editarPendiente) {
         super(new MigLayout("insets 0, fillx, wrap 2, gapx 18, gapy 9", "[50%,grow,fill][50%,grow,fill]"));
@@ -151,9 +150,8 @@ final class PanelComparacionOfertas extends JPanel {
             @Override protected Datos doInBackground() throws Exception {
                 int empleado = sesion.getIdPersona();
                 List<Oferta> lista = new SuministraDAO().listar(empleado);
-                List<Ficha> productos = new ProductoDAO().listar(empleado).stream()
-                        .filter(producto -> producto.getEstado() != EstadoProducto.DESCONTINUADO)
-                        .map(Ficha::de).toList();
+                List<Producto> productos = new ProductoDAO().listar(empleado).stream()
+                        .filter(producto -> producto.getEstado() != EstadoProducto.DESCONTINUADO).toList();
                 return new Datos(productos, lista.stream().collect(Collectors.groupingBy(Oferta::idProducto)));
             }
 
@@ -189,8 +187,8 @@ final class PanelComparacionOfertas extends JPanel {
     private void cargarCategorias() {
         Object seleccion = categorias.getSelectedItem();
         TreeSet<String> nombres = new TreeSet<>();
-        for (Ficha ficha : fichas) {
-            nombres.add(ficha.producto().getCategoria().getNombre());
+        for (Producto producto : fichas) {
+            nombres.add(producto.getCategoria().getNombre());
         }
         actualizandoCategorias = true;
         categorias.removeAllItems();
@@ -207,8 +205,7 @@ final class PanelComparacionOfertas extends JPanel {
             return;
         }
         String texto = buscar.getText().trim().toLowerCase(Locale.ROOT);
-        List<Ficha> visibles = fichas.stream().filter(ficha -> {
-            Producto producto = ficha.producto();
+        List<Producto> visibles = fichas.stream().filter(producto -> {
             boolean coincide = String.valueOf(producto.getIdProducto()).contains(texto)
                     || producto.getNombre().toLowerCase(Locale.ROOT).contains(texto)
                     || producto.getMarca().getNombre().toLowerCase(Locale.ROOT).contains(texto);

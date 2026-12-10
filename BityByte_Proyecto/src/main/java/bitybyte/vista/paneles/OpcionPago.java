@@ -6,7 +6,10 @@ import bitybyte.utilidades.Tema;
 
 import javax.swing.*;
 import java.awt.*;
+import java.util.Collections;
 import java.util.Locale;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 final class OpcionPago extends JToggleButton {
     private final Tema.PaletaAcceso paleta;
@@ -16,7 +19,8 @@ final class OpcionPago extends JToggleButton {
     }
 
     private OpcionPago(Imagen imagen, String nombre, Tema.PaletaAcceso paleta, boolean compacta) {
-        super(imagen == Imagen.OTRO ? nombre : imagen.etiqueta, imagen.icono(compacta));
+        super(imagen == Imagen.OTRO ? nombre : imagen.etiqueta);
+        setIcon(imagen.icono(this, compacta));
         this.paleta = paleta;
         getAccessibleContext().setAccessibleName(nombre);
         setFont(Tema.fuenteInter(compacta ? 12 : 14));
@@ -60,15 +64,16 @@ final class OpcionPago extends JToggleButton {
         OTRO("Pago", null, 0);
 
         private final String etiqueta;
-        private final ImageIcon grande;
-        private final ImageIcon pequena;
+        private final String archivo;
+        private final int tamano;
+        private Set<JComponent> esperando = Collections.newSetFromMap(new WeakHashMap<>());
+        private ImageIcon grande;
+        private boolean solicitada;
 
         Imagen(String etiqueta, String archivo, int tamano) {
             this.etiqueta = etiqueta;
-            grande = archivo == null ? null : CargadorImagenes.cargar("imagenes/pagos/" + archivo, tamano, tamano);
-            pequena = grande == null ? null : new ImageIcon(grande.getImage().getScaledInstance(
-                    Math.max(1, Math.round(grande.getIconWidth() * .56f)),
-                    Math.max(1, Math.round(grande.getIconHeight() * .56f)), Image.SCALE_SMOOTH));
+            this.archivo = archivo;
+            this.tamano = tamano;
         }
 
         static Imagen de(Metodo metodo) {
@@ -83,17 +88,42 @@ final class OpcionPago extends JToggleButton {
             };
         }
 
-        private Icon icono(boolean compacta) {
-            ImageIcon imagen = compacta ? pequena : grande;
+        private Icon icono(JComponent boton, boolean compacta) {
+            if (archivo != null && esperando != null) {
+                esperando.add(boton);
+                if (!solicitada) {
+                    solicitada = true;
+                    CargadorImagenes.cargarEnSegundoPlano(
+                            () -> CargadorImagenes.cargar("imagenes/pagos/" + archivo, tamano, tamano), icono -> {
+                                grande = icono;
+                                esperando.forEach(JComponent::repaint);
+                                esperando = null;
+                            });
+                }
+            }
             return new Icon() {
                 @Override public int getIconWidth() { return compacta ? 66 : 108; }
                 @Override public int getIconHeight() { return compacta ? 56 : 100; }
 
                 @Override public void paintIcon(Component componente, Graphics dibujo, int x, int y) {
-                    if (imagen != null) {
-                        imagen.paintIcon(componente, dibujo,
-                                x + (getIconWidth() - imagen.getIconWidth()) / 2,
-                                y + (getIconHeight() - imagen.getIconHeight()) / 2);
+                    if (grande != null) {
+                        if (compacta) {
+                            int ancho = Math.max(1, Math.round(grande.getIconWidth() * .56f));
+                            int alto = Math.max(1, Math.round(grande.getIconHeight() * .56f));
+                            Graphics2D pincel = (Graphics2D) dibujo.create();
+                            try {
+                                pincel.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                                        RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+                                pincel.drawImage(grande.getImage(), x + (getIconWidth() - ancho) / 2,
+                                        y + (getIconHeight() - alto) / 2, ancho, alto, componente);
+                            } finally {
+                                pincel.dispose();
+                            }
+                        } else {
+                            grande.paintIcon(componente, dibujo,
+                                    x + (getIconWidth() - grande.getIconWidth()) / 2,
+                                    y + (getIconHeight() - grande.getIconHeight()) / 2);
+                        }
                     } else if (Imagen.this == EFECTIVO) {
                         dibujarEfectivo(dibujo, x, y, getIconWidth(), getIconHeight());
                     }
