@@ -14,8 +14,14 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.font.FontRenderContext;
+import java.awt.font.LineBreakMeasurer;
+import java.awt.font.TextAttribute;
+import java.awt.font.TextLayout;
 import java.awt.geom.Point2D;
+import java.text.AttributedString;
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Comparator;
 import java.util.Locale;
@@ -28,7 +34,7 @@ import java.util.function.BiConsumer;
 
 public class PanelInicioCliente extends JPanel {
 
-    private static final int CATEGORIAS_POR_PAGINA = 6;
+    private static final int FILAS_CATEGORIAS_POR_PAGINA = 10;
     private static final int ANCHO_TARJETA_CATEGORIA = 220;
     private static final int ESPACIO_ENTRE_CATEGORIAS = 26;
     private record Tarjeta(String nombre, String detalle, String etiqueta, ImageIcon imagen, Runnable abrir) {}
@@ -147,19 +153,29 @@ public class PanelInicioCliente extends JPanel {
         // Se reserva el ancho del scroll para mantener las columnas estables si este aparece.
         JScrollBar barra = scrollCategorias.getVerticalScrollBar();
         int ancho = listaCategorias.getWidth() - (barra.isVisible() ? 0 : barra.getPreferredSize().width);
-        int columnas = Math.min(CATEGORIAS_POR_PAGINA, Math.max(1,
-                (ancho + ESPACIO_ENTRE_CATEGORIAS) / (ANCHO_TARJETA_CATEGORIA + ESPACIO_ENTRE_CATEGORIAS)));
+        int columnas = Math.max(1,
+                (ancho + ESPACIO_ENTRE_CATEGORIAS) / (ANCHO_TARJETA_CATEGORIA + ESPACIO_ENTRE_CATEGORIAS));
         if (columnas == columnasCategorias) {
             return;
         }
+        int primeraCategoria = indiceCategorias * categoriasPorPagina();
         columnasCategorias = columnas;
+        indiceCategorias = primeraCategoria / categoriasPorPagina();
         distribucionCategorias.setLayoutConstraints("insets 0, fillx, alignx center, gap "
                 + ESPACIO_ENTRE_CATEGORIAS + "px 18px, wrap " + columnas);
         distribucionCategorias.setColumnConstraints(
                 ("[0:" + ANCHO_TARJETA_CATEGORIA + "px:240px,grow,fill]").repeat(columnas));
+        List<Tarjeta> datos = tarjetasCargadas.get(listaCategorias);
+        if (datos != null) {
+            dibujarTarjetas(listaCategorias, datos);
+        }
         listaCategorias.revalidate();
         paginaCategorias.revalidate();
         listaCategorias.repaint();
+    }
+
+    private int categoriasPorPagina() {
+        return FILAS_CATEGORIAS_POR_PAGINA * Math.max(1, columnasCategorias);
     }
 
     private void aplicarTemaCategorias() {
@@ -302,10 +318,11 @@ public class PanelInicioCliente extends JPanel {
         boolean esListado = destino == listaCategorias;
         List<Tarjeta> visibles = datos;
         if (esListado) {
-            int paginas = Math.max(1, (datos.size() + CATEGORIAS_POR_PAGINA - 1) / CATEGORIAS_POR_PAGINA);
+            int porPagina = categoriasPorPagina();
+            int paginas = Math.max(1, (datos.size() + porPagina - 1) / porPagina);
             indiceCategorias = Math.max(0, Math.min(indiceCategorias, paginas - 1));
-            int inicio = indiceCategorias * CATEGORIAS_POR_PAGINA;
-            visibles = datos.subList(inicio, Math.min(inicio + CATEGORIAS_POR_PAGINA, datos.size()));
+            int inicio = indiceCategorias * porPagina;
+            visibles = datos.subList(inicio, Math.min(inicio + porPagina, datos.size()));
             numeroPagina.setText((indiceCategorias + 1) + " / " + paginas);
             paginaAnterior.setEnabled(indiceCategorias > 0);
             paginaSiguiente.setEnabled(indiceCategorias + 1 < paginas);
@@ -413,11 +430,8 @@ public class PanelInicioCliente extends JPanel {
 
     private JButton crearTarjeta(Tarjeta dato, boolean esListado) {
         BotonVisual boton = new BotonVisual("");
-        String filas = dato.detalle() == null ? "[0:172px,grow,fill][24px!]"
-                : "[][0:170px,grow,fill][24px!][25px!]";
-        if (esListado) {
-            filas = "[0:158px,grow,center][30px!]";
-        }
+        boolean categoria = dato.detalle() == null;
+        String filas = categoria ? "[0:172px,grow,fill][]" : "[][0:170px,grow,fill][][25px!]";
         String insets = esListado ? "8px" : "5px";
         boton.setLayout(new MigLayout("insets " + insets + ", wrap 1, fill, gap 2px", "[0:pref,grow,center]",
                 filas));
@@ -428,7 +442,7 @@ public class PanelInicioCliente extends JPanel {
         boton.putClientProperty("FlatLaf.style", "arc: 15; background: " + color
                 + "; hoverBackground: " + color + "; focusedBackground: " + color
                 + "; pressedBackground: " + color + "; focusColor: #0891B2; borderColor: " + color + ";");
-        if (!esListado && dato.detalle() != null) {
+        if (!categoria) {
             JLabel estado = etiqueta(dato.etiqueta() == null ? "" : dato.etiqueta(), 12, true, secundario);
             if (dato.etiqueta() != null) {
                 estado.setOpaque(true);
@@ -438,19 +452,91 @@ public class PanelInicioCliente extends JPanel {
             }
             boton.add(estado, "al left");
         }
-        if (!esListado && dato.imagen() != null) {
+        if (dato.imagen() != null) {
             boton.add(new ImagenTarjeta(dato.imagen()), "grow");
         } else {
-            JLabel retrato = etiqueta(dato.imagen() == null ? "Sin imagen" : "", 13, false, secundario);
-            retrato.setIcon(dato.imagen());
-            boton.add(retrato);
+            boton.add(etiqueta("Sin imagen", 13, false, secundario));
         }
-        boton.add(etiqueta(dato.nombre(), esListado ? 18 : 15, true, texto), "growx");
-        if (dato.detalle() != null) {
+        boton.add(new NombreTarjeta(dato.nombre(), esListado ? 18 : 15, categoria ? 64 : 42, texto), "growx, wmin 0");
+        if (!categoria) {
             boton.add(etiqueta(dato.detalle(), 16, true, texto), "growx, align center");
         }
         boton.addActionListener(e -> dato.abrir().run());
         return boton;
+    }
+
+    private static class NombreTarjeta extends JComponent {
+        private record Lineas(List<TextLayout> trazos, float alto) {}
+
+        private final String nombre;
+        private final int altoMaximo;
+        private int anchoAnterior;
+
+        NombreTarjeta(String nombre, int tamano, int altoMaximo, Color color) {
+            this.nombre = nombre.strip().replaceAll("\\s+", " ");
+            this.altoMaximo = altoMaximo;
+            setFont(Tema.fuenteInter(tamano).deriveFont(Font.BOLD));
+            setForeground(color);
+            addComponentListener(new ComponentAdapter() {
+                @Override public void componentResized(ComponentEvent e) {
+                    if (getWidth() != anchoAnterior) {
+                        anchoAnterior = getWidth();
+                        revalidate();
+                    }
+                }
+            });
+        }
+
+        @Override public Dimension getPreferredSize() {
+            FontMetrics metricas = getFontMetrics(getFont());
+            int alto = metricas.getHeight() + 4;
+            if (getWidth() > 8 && !nombre.isEmpty()) {
+                Lineas lineas = medir(getFont(), metricas.getFontRenderContext(), getWidth() - 8, altoMaximo);
+                alto = Math.max(alto, (int) Math.ceil(lineas.alto()) + 4);
+            }
+            return new Dimension(0, Math.min(alto, altoMaximo));
+        }
+
+        @Override protected void paintComponent(Graphics g) {
+            int ancho = getWidth() - 8;
+            if (ancho <= 0 || getHeight() <= 0 || nombre.isEmpty()) {
+                return;
+            }
+            Graphics2D dibujo = (Graphics2D) g.create();
+            try {
+                dibujo.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                dibujo.setColor(getForeground());
+                for (int tamano = getFont().getSize(); tamano > 0; tamano--) {
+                    Lineas lineas = medir(getFont().deriveFont((float) tamano), dibujo.getFontRenderContext(),
+                            ancho, getHeight());
+                    if (lineas.alto() <= getHeight()) {
+                        float y = (getHeight() - lineas.alto()) / 2;
+                        for (TextLayout linea : lineas.trazos()) {
+                            y += linea.getAscent();
+                            linea.draw(dibujo, (getWidth() - linea.getAdvance()) / 2, y);
+                            y += linea.getDescent() + linea.getLeading();
+                        }
+                        break;
+                    }
+                }
+            } finally {
+                dibujo.dispose();
+            }
+        }
+
+        private Lineas medir(Font fuente, FontRenderContext contexto, int ancho, int limiteAlto) {
+            AttributedString texto = new AttributedString(nombre);
+            texto.addAttribute(TextAttribute.FONT, fuente);
+            LineBreakMeasurer medidor = new LineBreakMeasurer(texto.getIterator(), contexto);
+            List<TextLayout> trazos = new ArrayList<>();
+            float alto = 0;
+            while (medidor.getPosition() < nombre.length() && alto <= limiteAlto) {
+                TextLayout linea = medidor.nextLayout(ancho);
+                alto += linea.getAscent() + linea.getDescent() + linea.getLeading();
+                trazos.add(linea);
+            }
+            return new Lineas(trazos, alto);
+        }
     }
 
     private static class ImagenTarjeta extends JComponent {

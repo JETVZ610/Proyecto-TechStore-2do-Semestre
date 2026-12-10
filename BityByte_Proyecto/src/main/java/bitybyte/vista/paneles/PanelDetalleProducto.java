@@ -8,32 +8,37 @@ import bitybyte.vista.componentes.BotonVisual;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
-import javax.swing.text.JTextComponent;
-import javax.swing.text.SimpleAttributeSet;
-import javax.swing.text.StyleConstants;
-import javax.swing.text.View;
 import java.awt.*;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.geom.Path2D;
+import java.text.BreakIterator;
 import java.text.ParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.function.IntConsumer;
 
 public class PanelDetalleProducto extends JPanel {
+    private static final int ANCHO_REFERENCIA = 1180;
+    private static final int MARGEN_PAGINA = 12;
+    private static final int MARGEN_FICHA = 32;
+    private static final int SEPARACION_COLUMNAS = 26;
+    private static final float PROPORCION_FOTO = .9f;
+
     private final JButton btnVolver = new BotonVisual("");
     private final JButton btnAgregar = new BotonDegradado("Agregar al Carrito", false);
     private final JButton btnComprar = new BotonDegradado("Comprar Ahora", true);
     private final JButton btnPolitica = new BotonVisual("Política de Reembolsos");
     private final JButton btnMas = new BotonVisual("Ver más");
     private final JLabel lblMensaje = new JLabel(" ");
-    private final JLabel marca;
+    private final TextoFicha marca;
     private final JLabel precio;
     private final JLabel stock;
     private final JLabel envio = new JLabel("Envío Gratis y Seguro");
-    private final JTextPane nombre;
-    private final JTextPane descripcion;
+    private final TextoFicha nombre;
+    private final TextoFicha descripcion;
     private final ImagenFicha foto;
     private final JPanel pagina = new Pagina();
     private final JScrollPane scroll = new JScrollPane(pagina);
@@ -56,27 +61,13 @@ public class PanelDetalleProducto extends JPanel {
         disponible = producto.puedeVenderse(1);
         spCantidad = new JSpinner(new SpinnerNumberModel(1, 1, Math.max(1, producto.getStock()), 1));
         spCantidad.getAccessibleContext().setAccessibleName("Cantidad");
-        marca = etiqueta(producto.getMarca().getNombre() + " | " + producto.getCategoria().getNombre(), 22, false);
+        marca = new TextoFicha(producto.getMarca().getNombre() + " | " + producto.getCategoria().getNombre(),
+                Tema.fuenteInter(22));
         precio = etiqueta(producto.getPrecioVenta() == null ? "Sin precio"
                 : String.format(Locale.forLanguageTag("es-EC"), "$%.2f", producto.getPrecioVenta()), 56, true);
         stock = etiqueta(producto.getStock() > 0 ? producto.getStock() + " unidades disponibles" : "Agotado", 18, false);
-        nombre = textoInformativo(producto.getNombre(), Tema.fuenteTechnoma(59), true);
-        nombre.setPreferredSize(new Dimension(360, 68));
-        nombre.addComponentListener(new ComponentAdapter() {
-            @Override
-            public void componentResized(ComponentEvent e) {
-                int ancho = nombre.getWidth();
-                int tamano = ancho >= 460 ? 70 : ancho >= 370 ? 59 : 48;
-                if (nombre.getFont().getSize() != tamano) {
-                    nombre.setFont(Tema.fuenteTechnoma(tamano));
-                }
-                int alto = altoNecesario(nombre, ancho);
-                if (alto != nombre.getPreferredSize().height) {
-                    nombre.setPreferredSize(new Dimension(360, alto));
-                }
-            }
-        });
-        descripcion = textoInformativo(producto.getDescripcionTecnica(), Tema.fuenteInter(22), true);
+        nombre = new TextoFicha(producto.getNombre(), Tema.fuenteTechnoma(59));
+        descripcion = new TextoFicha(producto.getDescripcionTecnica(), Tema.fuenteInter(22));
         foto = new ImagenFicha(imagen);
         btnVolver.setIcon(IconoFicha.VOLVER);
         btnVolver.setToolTipText("Volver");
@@ -97,44 +88,33 @@ public class PanelDetalleProducto extends JPanel {
 
     private void construirFicha() {
         pagina.setLayout(new BorderLayout());
-        pagina.setBorder(BorderFactory.createEmptyBorder(4, 12, 10, 12));
+        pagina.setBorder(BorderFactory.createEmptyBorder(4, MARGEN_PAGINA, 10, MARGEN_PAGINA));
         tarjeta.setOpaque(false);
-        tarjeta.setLayout(new MigLayout("insets 12px 32px 16px, fillx, wrap 1, gapy 3px, hidemode 3",
+        tarjeta.setLayout(new MigLayout("insets 12px " + MARGEN_FICHA + "px 16px " + MARGEN_FICHA
+                + "px, fillx, wrap 1, gapy 3px, hidemode 3",
                 "[0:pref,grow,fill]"));
         btnVolver.setMargin(new Insets(0, 1, 0, 1));
         tarjeta.add(btnVolver, "w 47px!, h 38px!, al left");
-        MigLayout distribucionFicha = new MigLayout("insets 0, fillx, gapx 26px",
-                "[0:370px:440px,grow 45,fill][0:445px,grow 55,fill]");
-        JPanel ficha = new JPanel(distribucionFicha);
+        JPanel ficha = new JPanel(new BorderLayout(SEPARACION_COLUMNAS, 0));
         ficha.setOpaque(false);
-        ficha.add(foto, "growx, aligny top, h 320px:400px:420px");
+        JPanel imagen = new JPanel(new BorderLayout());
+        imagen.setOpaque(false);
+        foto.setPreferredSize(new Dimension(420, 378));
+        imagen.add(foto, BorderLayout.NORTH);
+        ficha.add(imagen, BorderLayout.WEST);
         MigLayout distribucionInfo = new MigLayout("insets 5px 0 0 0, fillx, wrap 1, gapy 4px, hidemode 3",
                 "[0:360px,grow,fill]");
         JPanel informacion = new JPanel(distribucionInfo);
         informacion.setOpaque(false);
-        informacion.add(nombre, "growx");
-        informacion.add(marca);
+        informacion.add(nombre, "wmin 0, growx");
+        informacion.add(marca, "wmin 0, growx");
         informacion.add(precio, "gaptop 16px");
         informacion.add(stock);
-        JScrollPane resumen = new JScrollPane(descripcion, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER,
-                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
-        resumen.setBorder(null);
-        resumen.setWheelScrollingEnabled(false);
-        resumen.setOpaque(false);
-        resumen.getViewport().setOpaque(false);
-        int altoLinea = descripcion.getFontMetrics(descripcion.getFont()).getHeight();
-        int altoResumen = 4 * altoLinea;
-        informacion.add(resumen, "h " + altoResumen + "px!, w 0:390px:410px, al right, gaptop 20px");
+        informacion.add(descripcion, "w 0:390px:410px, al right, gaptop 20px");
         btnMas.setVisible(false);
-        resumen.getViewport().addChangeListener(e -> {
-            Dimension espacio = resumen.getViewport().getExtentSize();
-            if (espacio.width > 0 && espacio.height > 0) {
-                btnMas.setVisible(altoNecesario(descripcion, espacio.width) > espacio.height);
-            }
-        });
         informacion.add(btnMas, "w pref!, al right");
-        ficha.add(informacion, "growx, aligny top");
-        tarjeta.add(ficha, "gaptop 4px");
+        ficha.add(informacion, BorderLayout.CENTER);
+        tarjeta.add(ficha, "growx, wmin 0, gaptop 4px");
 
         JPanel acciones = new JPanel(new GridBagLayout());
         acciones.setOpaque(false);
@@ -172,25 +152,37 @@ public class PanelDetalleProducto extends JPanel {
         scroll.setBorder(null);
         scroll.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.getVerticalScrollBar().setUnitIncrement(20);
-        scroll.getViewport().addComponentListener(new ComponentAdapter() {
-            private int alturaAnterior;
-
+        scroll.addComponentListener(new ComponentAdapter() {
             @Override public void componentResized(ComponentEvent e) {
-                int alto = scroll.getViewport().getHeight();
-                if (alto <= 0 || alto == alturaAnterior) {
+                // El ajuste de líneas se mantiene cuando aparece o desaparece el scroll vertical.
+                int ancho = scroll.getWidth() - scroll.getVerticalScrollBar().getPreferredSize().width;
+                int alto = scroll.getHeight();
+                if (ancho <= 0 || alto <= 0) {
                     return;
                 }
-                alturaAnterior = alto;
                 boolean compacto = alto < 680;
-                int altoFoto = Math.max(220, Math.min(400, alto - (compacto ? 245 : 272)));
-                distribucionFicha.setComponentConstraints(foto, "growx, aligny top, h " + altoFoto + "px!");
+                int extra = Math.max(0, ancho - ANCHO_REFERENCIA);
+                int anchoInterior = ancho - 2 * (MARGEN_PAGINA + MARGEN_FICHA) - SEPARACION_COLUMNAS;
+                int anchoIdeal = Math.max(1, Math.round(anchoInterior * .445f));
+                int altoMaximo = Math.max(220, alto - (compacto ? 245 : 272)) + Math.round(extra * .22f);
+                int altoFoto = Math.max(1, Math.min(Math.round(anchoIdeal * PROPORCION_FOTO), altoMaximo));
+                int anchoFoto = Math.min(anchoIdeal, Math.round(altoFoto / PROPORCION_FOTO));
+                foto.setPreferredSize(new Dimension(anchoFoto, altoFoto));
+
+                int anchoInformacion = Math.max(1, anchoInterior - anchoFoto);
+                float escalaTexto = 1f + Math.min(.55f, extra / 1500f);
+                float tamanoNombre = Math.max(48, Math.min(70, 59 + (anchoInformacion - 370) * .12f));
+                nombre.ajustar(Tema.fuenteTechnoma(Math.round(tamanoNombre * escalaTexto)), anchoInformacion, Integer.MAX_VALUE);
+                marca.ajustar(Tema.fuenteInter(22 * escalaTexto), anchoInformacion, Integer.MAX_VALUE);
+                precio.setFont(Tema.fuenteInter((compacto ? 44 : 56) * escalaTexto).deriveFont(Font.BOLD));
+                stock.setFont(Tema.fuenteInter(18 * escalaTexto));
                 int lineas = alto < 610 ? 1 : compacto ? 2 : 4;
-                precio.setFont(Tema.fuenteInter(compacto ? 44 : 56).deriveFont(Font.BOLD));
+                int anchoResumen = Math.min(Math.round(410 * escalaTexto), anchoInformacion);
                 distribucionInfo.setComponentConstraints(precio, compacto ? "gaptop 6px" : "gaptop 16px");
                 int margenResumen = compacto ? 8 : 20;
-                distribucionInfo.setComponentConstraints(resumen,
-                        "h " + lineas * altoLinea + "px!, w 0:390px:410px, al right, gaptop "
-                                + margenResumen + "px");
+                distribucionInfo.setComponentConstraints(descripcion,
+                        "w " + anchoResumen + "px!, al right, gaptop " + margenResumen + "px");
+                btnMas.setVisible(descripcion.ajustar(Tema.fuenteInter(22 * escalaTexto), anchoResumen, lineas));
                 Dimension boton = new Dimension(0, compacto ? 72 : 91);
                 for (JButton accion : new JButton[]{btnComprar, btnAgregar}) {
                     accion.setPreferredSize(boton);
@@ -202,15 +194,6 @@ public class PanelDetalleProducto extends JPanel {
             }
         });
         add(scroll);
-    }
-
-    private int altoNecesario(JTextComponent area, int ancho) {
-        if (ancho <= 0) {
-            return area.getPreferredSize().height;
-        }
-        View vista = area.getUI().getRootView(area);
-        vista.setSize(ancho, Float.MAX_VALUE);
-        return (int) Math.ceil(vista.getPreferredSpan(View.Y_AXIS)) + 3;
     }
 
     public void aplicarTema(boolean oscuro) {
@@ -259,7 +242,7 @@ public class PanelDetalleProducto extends JPanel {
         return etiqueta;
     }
 
-    private JTextPane textoInformativo(String texto, Font fuente, boolean derecha) {
+    private JTextPane textoInformativo(String texto, Font fuente) {
         JTextPane panel = new JTextPane() {
             @Override
             public boolean getScrollableTracksViewportWidth() {
@@ -276,16 +259,11 @@ public class PanelDetalleProducto extends JPanel {
         panel.setBorder(BorderFactory.createEmptyBorder());
         panel.setMargin(new Insets(0, 0, 0, 0));
         panel.setFont(fuente);
-        if (derecha) {
-            SimpleAttributeSet alineacion = new SimpleAttributeSet();
-            StyleConstants.setAlignment(alineacion, StyleConstants.ALIGN_RIGHT);
-            panel.getStyledDocument().setParagraphAttributes(0, panel.getDocument().getLength(), alineacion, false);
-        }
         return panel;
     }
 
     private void mostrarDescripcion() {
-        JTextPane texto = textoInformativo(descripcion.getText(), Tema.fuenteInter(16), false);
+        JTextPane texto = textoInformativo(descripcion.texto, Tema.fuenteInter(16));
         texto.setForeground(descripcion.getForeground());
         texto.setBackground(superficie);
         texto.setOpaque(true);
@@ -339,7 +317,7 @@ public class PanelDetalleProducto extends JPanel {
         new SwingWorker<ImageIcon, Void>() {
             @Override
             protected ImageIcon doInBackground() {
-                return CargadorImagenes.cargar(ruta, 460, 420);
+                return CargadorImagenes.cargar(ruta, 960, 864);
             }
 
             @Override
@@ -426,6 +404,89 @@ public class PanelDetalleProducto extends JPanel {
                 }
             } finally {
                 dibujo.dispose();
+            }
+        }
+    }
+
+    private static final class TextoFicha extends JPanel {
+        private final String texto;
+
+        TextoFicha(String texto, Font fuente) {
+            super(new GridLayout(0, 1));
+            this.texto = texto == null ? "" : texto.strip();
+            setOpaque(false);
+            setVisible(!this.texto.isEmpty());
+            ajustar(fuente, 360, Integer.MAX_VALUE);
+        }
+
+        boolean ajustar(Font fuente, int ancho, int maximoLineas) {
+            removeAll();
+            if (fuente.getFamily().equalsIgnoreCase("Technoma") && fuente.canDisplayUpTo(texto) >= 0) {
+                fuente = Tema.fuenteInter(fuente.getSize2D()).deriveFont(Font.BOLD);
+            }
+            List<String> lineas = new ArrayList<>();
+            if (!texto.isEmpty()) {
+                FontMetrics medidas = getFontMetrics(fuente);
+                for (String parrafo : texto.split("\\R")) {
+                    agregarLineas(parrafo.strip(), medidas, Math.max(1, ancho - 8), lineas);
+                }
+            }
+            for (String linea : lineas.subList(0, Math.min(lineas.size(), maximoLineas))) {
+                JLabel etiqueta = new JLabel();
+                etiqueta.putClientProperty("html.disable", true);
+                etiqueta.setText(linea.isEmpty() ? " " : linea);
+                etiqueta.setFont(fuente);
+                etiqueta.setForeground(getForeground());
+                etiqueta.setHorizontalAlignment(SwingConstants.RIGHT);
+                etiqueta.setBorder(BorderFactory.createEmptyBorder(1, 2, 1, 2));
+                add(etiqueta);
+            }
+            revalidate();
+            repaint();
+            return lineas.size() > maximoLineas;
+        }
+
+        private static void agregarLineas(String parrafo, FontMetrics medidas, int ancho, List<String> lineas) {
+            if (parrafo.isEmpty()) {
+                lineas.add("");
+                return;
+            }
+            BreakIterator palabras = BreakIterator.getLineInstance();
+            palabras.setText(parrafo);
+            BreakIterator caracteres = BreakIterator.getCharacterInstance();
+            caracteres.setText(parrafo);
+            for (int inicio = 0; inicio < parrafo.length(); ) {
+                int fin = ultimoCorte(palabras, parrafo, inicio, medidas, ancho);
+                if (fin == inicio) {
+                    // Un código o nombre largo sin espacios también debe seguir en la línea siguiente.
+                    fin = ultimoCorte(caracteres, parrafo, inicio, medidas, ancho);
+                    if (fin == inicio) {
+                        fin = caracteres.following(inicio);
+                    }
+                }
+                lineas.add(parrafo.substring(inicio, fin).stripTrailing());
+                inicio = fin;
+                while (inicio < parrafo.length() && Character.isWhitespace(parrafo.charAt(inicio))) {
+                    inicio++;
+                }
+            }
+        }
+
+        private static int ultimoCorte(BreakIterator cortes, String texto, int inicio, FontMetrics medidas, int ancho) {
+            int fin = inicio;
+            for (int corte = cortes.following(inicio); corte != BreakIterator.DONE; corte = cortes.next()) {
+                if (medidas.stringWidth(texto.substring(inicio, corte).stripTrailing()) > ancho) {
+                    break;
+                }
+                fin = corte;
+            }
+            return fin;
+        }
+
+        @Override public void setForeground(Color color) {
+            super.setForeground(color);
+            for (Component linea : getComponents()) {
+                linea.setForeground(color);
             }
         }
     }

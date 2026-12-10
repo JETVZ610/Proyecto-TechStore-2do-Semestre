@@ -1,5 +1,8 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.EstadoPedidoInvalidoException;
+import bitybyte.excepciones.OperacionNoAutorizadaException;
+import bitybyte.excepciones.ReglaNegocioException;
 import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.DAO.VentaDAO.Linea;
@@ -88,7 +91,7 @@ public class PedidoDAO {
                 ps.setInt(2, idVenta);
                 ps.setNString(3, esperado.getEtiqueta());
                 if (ps.executeUpdate() != 1) {
-                    throw new IllegalStateException("El estado del pedido cambió. Actualiza el listado y vuelve a revisarlo.");
+                    throw new EstadoPedidoInvalidoException("El estado del pedido cambió. Actualiza el listado y vuelve a revisarlo.");
                 }
             }
             return null;
@@ -124,7 +127,7 @@ public class PedidoDAO {
                 ps.setInt(3, idPersona);
                 ps.setNString(4, EstadoPedido.EMPAQUETANDOSE.getEtiqueta());
                 if (ps.executeUpdate() != 1) {
-                    throw new IllegalStateException("El pedido seleccionado ya no está disponible para cancelar.");
+                    throw new EstadoPedidoInvalidoException("El pedido seleccionado ya no está disponible para cancelar.");
                 }
             }
 
@@ -228,7 +231,7 @@ public class PedidoDAO {
         return clienteDAO.ejecutarTransaccion(con -> {
             List<Linea> actuales = consultarLineas(con, idPersona, idCarrito);
             if (!actuales.equals(revisadas)) {
-                throw new IllegalStateException("El contenido o los precios cambiaron. Vuelve al carrito y revisa el pedido.");
+                throw new ReglaNegocioException("El contenido o los precios cambiaron. Vuelve al carrito y revisa el pedido.");
             }
 
             Comprobante comprobante = ventaDAO.confirmar(con, revisadas, idMetodo, iva, (conexion, venta) ->
@@ -249,16 +252,14 @@ public class PedidoDAO {
         verificarCarritoActivo(con, idPersona, idCarrito);
         Carrito carrito = carritoDAO.buscarPorId(con, idCarrito);
         if (carrito == null || carrito.estaVacio()) {
-            throw new IllegalStateException("El carrito está vacío.");
+            throw new ReglaNegocioException("El carrito está vacío.");
         }
 
         List<Linea> lineas = new ArrayList<>();
         for (DetalleCarrito detalle : carrito.getDetalles()) {
             Producto producto = detalle.getProducto();
-            if (!producto.puedeVenderse(detalle.getCantidad())) {
-                throw new IllegalStateException("Revisa «" + producto.getNombre()
-                        + "» en el carrito. La cantidad solicitada ya no está disponible.");
-            }
+            VentaDAO.verificarDisponibilidad(producto, detalle.getCantidad(), "Revisa «" + producto.getNombre()
+                    + "» en el carrito. La cantidad solicitada ya no está disponible.");
             lineas.add(new Linea(producto.getIdProducto(), producto.getNombre(), detalle.getCantidad(),
                     BigDecimal.valueOf(producto.getPrecioVenta()).setScale(2)));
         }
@@ -268,7 +269,7 @@ public class PedidoDAO {
 
     private void verificarCarritoActivo(Connection con, int idPersona, int idCarrito) throws SQLException {
         if (idPersona <= 0 || idCarrito <= 0 || !carritoDAO.bloquearCarrito(con, idCarrito, idPersona)) {
-            throw new SecurityException("Se requiere un carrito de la cuenta online activa.");
+            throw new OperacionNoAutorizadaException("Se requiere un carrito de la cuenta online activa.");
         }
     }
 

@@ -34,6 +34,7 @@ public class PanelEmpleados extends JPanel {
     private final Runnable alCambiarAccesoPropio;
     private final EmpleadoDAO empleadoDAO = new EmpleadoDAO();
     private final JTextField txtBuscar = new JTextField();
+    private final JComboBox<String> cmbEstado = new JComboBox<>(new String[]{"Todos los estados", "Activos", "Inactivos"});
     private final JButton btnActualizar = new BotonVisual("Actualizar");
     private final JButton btnRegistrar = boton("Registrar Empleado", false, 216);
     private final JButton btnEditar = boton("Editar Datos", false, 158);
@@ -61,7 +62,7 @@ public class PanelEmpleados extends JPanel {
         }
     }
 
-    private record Ficha(String cedula, Persona persona, List<Ciudad> ciudades, List<OpcionRol> roles) {}
+    private record Ficha(String cedula, Persona persona, List<Ciudad> ciudades, List<OpcionRol> roles, String codigo) {}
 
     public PanelEmpleados(Sesion sesion, Runnable alCambiarAccesoPropio, boolean oscuro) {
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_EMPLEADOS)) {
@@ -77,11 +78,13 @@ public class PanelEmpleados extends JPanel {
     }
 
     private void inicializarComponentes() {
-        JPanel encabezado = new JPanel(new MigLayout("insets 0, fillx, wrap 2, gap 10", "[grow,fill][]"));
+        JPanel encabezado = new JPanel(new MigLayout("insets 0, fillx, wrap 3, gap 10", "[grow,fill][175!,fill][]"));
         encabezado.setOpaque(false);
-        encabezado.add(EstiloGestionEmpleado.encabezado("Gestion de Empleados", btnActualizar), "span 2, growx");
+        encabezado.add(EstiloGestionEmpleado.encabezado("Gestion de Empleados", btnActualizar), "span 3, growx");
         txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar por código, cédula o nombre...");
         encabezado.add(txtBuscar, "wmin 0, " + EstiloGestionEmpleado.ALTO_FILTRO);
+        cmbEstado.getAccessibleContext().setAccessibleName("Estado del empleado");
+        encabezado.add(cmbEstado, "wmin 0, " + EstiloGestionEmpleado.ALTO_FILTRO);
         encabezado.add(btnRegistrar, "h 54!");
         add(encabezado, BorderLayout.NORTH);
 
@@ -99,6 +102,7 @@ public class PanelEmpleados extends JPanel {
             @Override
             public void changedUpdate(DocumentEvent e) { filtrar(); }
         });
+        cmbEstado.addActionListener(e -> filtrar());
         tabla.getSelectionModel().addListSelectionListener(e -> actualizarControles());
         btnActualizar.addActionListener(e -> cargar());
         btnRegistrar.addActionListener(e -> iniciarAlta());
@@ -150,7 +154,17 @@ public class PanelEmpleados extends JPanel {
 
     private void filtrar() {
         String texto = txtBuscar.getText().trim();
-        filas.setRowFilter(texto.isEmpty() ? null : RowFilter.regexFilter("(?iu)" + Pattern.quote(texto), 0, 1, 2));
+        List<RowFilter<EstiloGestionEmpleado.ModeloTabla, Integer>> filtros = new ArrayList<>(2);
+        if (!texto.isEmpty()) {
+            filtros.add(RowFilter.regexFilter("(?iu)" + Pattern.quote(texto), 0, 1, 2));
+        }
+        switch (cmbEstado.getSelectedIndex()) {
+            case 1 -> filtros.add(RowFilter.regexFilter("^Activo$", 4));
+            case 2 -> filtros.add(RowFilter.regexFilter("^Inactivo$", 4));
+            default -> { }
+        }
+        filas.setRowFilter(filtros.isEmpty() ? null : RowFilter.andFilter(filtros));
+        actualizarControles();
     }
 
     private Empleado seleccionado() {
@@ -170,7 +184,8 @@ public class PanelEmpleados extends JPanel {
         ejecutar(() -> {
             Persona persona = empleadoDAO.consultarAlta(cedula, sesion.getIdPersona());
             List<Ciudad> ciudades = persona == null ? listarCiudades() : List.of();
-            return new Ficha(cedula, persona, ciudades, rolesAsignables(false));
+            return new Ficha(cedula, persona, ciudades, rolesAsignables(false),
+                    empleadoDAO.sugerirCodigoParaAlta(sesion.getIdPersona()));
         }, ficha -> abrirFormulario(ficha, null), this::mostrarError, "No fue posible consultar los datos del alta.", false);
     }
 
@@ -181,7 +196,7 @@ public class PanelEmpleados extends JPanel {
         }
 
         Persona persona = empleado.getPersona();
-        ejecutar(() -> new Ficha(persona.getCedula(), persona, listarCiudades(), List.of()),
+        ejecutar(() -> new Ficha(persona.getCedula(), persona, listarCiudades(), List.of(), empleado.getCodEmpleado()),
                 ficha -> abrirFormulario(ficha, empleado), this::mostrarError, "No fue posible cargar las ciudades.", false);
     }
 
@@ -226,8 +241,8 @@ public class PanelEmpleados extends JPanel {
             campos.add(personaRegistrada, BorderLayout.NORTH);
         }
 
-        JTextField codigo = new JTextField(alta ? "" : original.getCodEmpleado(), 20);
-        codigo.setEditable(alta);
+        JTextField codigo = new JTextField(ficha.codigo(), 20);
+        codigo.setEditable(false);
         JComboBox<OpcionRol> rol = new JComboBox<>(ficha.roles().toArray(OpcionRol[]::new));
         rol.setSelectedIndex(-1);
         JPasswordField contrasena = new JPasswordField(20);
@@ -273,7 +288,6 @@ public class PanelEmpleados extends JPanel {
             }
 
             OpcionRol elegido = (OpcionRol) rol.getSelectedItem();
-            String cod = codigo.getText().trim();
             char[] clave = contrasena.getPassword();
             char[] repetida = confirmacion.getPassword();
             contrasena.setText("");
@@ -295,21 +309,21 @@ public class PanelEmpleados extends JPanel {
             ejecutar(() -> {
                 try {
                     if (alta) {
-                        empleadoDAO.insertar(cod, ficha.cedula(), datos == null ? null : datos.getNombres(),
+                        return empleadoDAO.insertar(ficha.cedula(), datos == null ? null : datos.getNombres(),
                                 datos == null ? null : datos.getApellidos(), datos == null ? null : datos.getCorreoElectronico(),
                                 datos == null ? List.of() : datos.getTelefonos(), datos == null ? null : datos.getDireccion(),
                                 new String(clave), elegido.rol().getIdRol(), sesion.getIdPersona());
-                    } else {
-                        empleadoDAO.actualizarDatos(original, datos, sesion.getIdPersona());
                     }
-                    return null;
+                    empleadoDAO.actualizarDatos(original, datos, sesion.getIdPersona());
+                    return original;
                 } finally {
                     Arrays.fill(clave, '\0');
                 }
             }, resultado -> {
                 dialogo.dispose();
                 txtBuscar.setText("");
-                cargar(alta ? "Empleado registrado." : "Datos actualizados.", Tema.EXITO);
+                cargar(alta ? "Empleado registrado con código " + resultado.getCodEmpleado() + "."
+                        : "Datos actualizados.", Tema.EXITO);
             }, error -> {
                 controles.forEach(control -> control.setEnabled(true));
                 if (formulario != null) {

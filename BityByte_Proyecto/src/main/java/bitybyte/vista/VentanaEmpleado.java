@@ -59,6 +59,7 @@ public class VentanaEmpleado extends JFrame {
     private PanelEmpleados panelEmpleados;
     private PanelPedidos panelPedidos;
     private PanelFinanzas panelFinanzas;
+    private PanelEstadisticas panelEstadisticas;
     private PanelTasasIVA panelTasasIVA;
     private PanelResumenEmpleado resumen;
 
@@ -80,7 +81,7 @@ public class VentanaEmpleado extends JFrame {
         String rol = sesion.esAdministrador() ? "Administrador" : sesion.getRol().getNombre();
         barraSuperior = new BarraSuperior(sesion.getNombreCompleto(), rol,
                 () -> mostrarMenu(!menuAbierto()), () -> DialogoContrasena.cambiar(this, sesion),
-                () -> oscuro, this::cambiarTema);
+                () -> oscuro, this::cambiarTema, this::cerrarSesion);
         menuLateral = new MenuLateral(this::cerrarSesion);
         menuLateral.setFocusCycleRoot(true);
         menuLateral.setFocusTraversalPolicy(new LayoutFocusTraversalPolicy());
@@ -164,12 +165,13 @@ public class VentanaEmpleado extends JFrame {
             agregar("pedidos", "Ventas y Pedidos", GESTIONAR_PEDIDOS, panelPedidos, panelPedidos::cargar);
         }
         if (sesion.puedeRealizar(CONSULTAR_FINANZAS)) {
-            panelFinanzas = new PanelFinanzas(sesion);
-            agregar("finanzas", "Movimientos Financieros", CONSULTAR_FINANZAS, panelFinanzas, panelFinanzas::consultar);
+            panelFinanzas = new PanelFinanzas(sesion, oscuro);
+            agregar("finanzas", "Movimientos Financieros", CONSULTAR_FINANZAS, panelFinanzas, panelFinanzas::abrir);
         }
         if (sesion.puedeRealizar(CONSULTAR_ESTADISTICAS_FINANCIERAS)) {
-            PanelEstadisticas estadisticas = new PanelEstadisticas(sesion);
-            agregar("estadisticas", "Estadísticas", CONSULTAR_ESTADISTICAS_FINANCIERAS, estadisticas, estadisticas::consultar);
+            panelEstadisticas = new PanelEstadisticas(sesion, oscuro);
+            agregar("estadisticas", "Estadísticas", CONSULTAR_ESTADISTICAS_FINANCIERAS,
+                    panelEstadisticas, panelEstadisticas::consultar);
         }
         if (sesion.puedeRealizar(GESTIONAR_TASA_IVA)) {
             panelTasasIVA = new PanelTasasIVA(sesion, oscuro);
@@ -242,6 +244,12 @@ public class VentanaEmpleado extends JFrame {
         if (panelTasasIVA != null) {
             panelTasasIVA.aplicarTema(oscuro);
         }
+        if (panelFinanzas != null) {
+            panelFinanzas.aplicarTema(oscuro);
+        }
+        if (panelEstadisticas != null) {
+            panelEstadisticas.aplicarTema(oscuro);
+        }
     }
 
     private void mostrarMenu(boolean abierto) {
@@ -258,8 +266,8 @@ public class VentanaEmpleado extends JFrame {
 
     private void abrirVentas(PanelResumenEmpleado.Periodo periodo) {
         if (panelFinanzas != null) {
-            panelFinanzas.aplicarPeriodo(periodo.desde(), periodo.hasta());
-            mostrarPanel("finanzas");
+            mostrarPanel("finanzas", false);
+            panelFinanzas.abrirVentas(periodo.desde(), periodo.hasta());
         }
     }
 

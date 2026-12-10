@@ -8,11 +8,14 @@ import bitybyte.vista.componentes.BotonVisual;
 import javax.swing.*;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
+import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.concurrent.ExecutionException;
+import java.util.prefs.Preferences;
 
 class SelectorImagenProducto extends JPanel {
+    private static final String ULTIMA_CARPETA = "ultimaCarpetaImagenes";
 
     private final JButton btnElegir = new BotonVisual("Elegir imagen");
     private final JLabel vistaPrevia = new JLabel("Sin imagen", SwingConstants.CENTER);
@@ -95,7 +98,9 @@ class SelectorImagenProducto extends JPanel {
     }
 
     private void elegirImagen() {
-        JFileChooser explorador = new JFileChooser();
+        Preferences preferencias = Preferences.userNodeForPackage(SelectorImagenProducto.class);
+        File ultimaCarpeta = new File(preferencias.get(ULTIMA_CARPETA, ""));
+        JFileChooser explorador = new JFileChooser(ultimaCarpeta.isDirectory() ? ultimaCarpeta : null);
         explorador.setDialogTitle(soloPng ? "Elegir imagen de la categoría" : "Elegir imagen del producto");
         explorador.setAcceptAllFileFilterUsed(false);
         explorador.setFileFilter(soloPng ? new FileNameExtensionFilter("Imágenes PNG", "png")
@@ -104,7 +109,11 @@ class SelectorImagenProducto extends JPanel {
             return;
         }
 
-        Path archivo = explorador.getSelectedFile().toPath();
+        Path archivo = explorador.getSelectedFile().toPath().toAbsolutePath();
+        Path carpeta = archivo.getParent();
+        if (carpeta != null) {
+            preferencias.put(ULTIMA_CARPETA, carpeta.toString());
+        }
         cargando = true;
         btnElegir.setText("Cargando imagen...");
         actualizarControles();

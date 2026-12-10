@@ -1,156 +1,145 @@
 package bitybyte.vista.paneles;
 
 import bitybyte.DAO.EstadisticasDAO;
-import bitybyte.DAO.EstadisticasDAO.Mes;
-import bitybyte.DAO.EstadisticasDAO.Metodo;
-import bitybyte.DAO.EstadisticasDAO.ProductoVendido;
 import bitybyte.DAO.EstadisticasDAO.Reporte;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
+import bitybyte.vista.paneles.EstiloGestionEmpleado.ModeloTabla;
+import bitybyte.vista.paneles.FiltroPeriodoEmpleado.Periodo;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.YearMonth;
-import java.time.ZoneId;
-import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 
 public class PanelEstadisticas extends JPanel {
+    private record TablaReporte(JTable tabla, JScrollPane scroll, JPanel superficie) {}
 
     private final Sesion sesion;
-    private final JTextField txtDesde = new JTextField(10);
-    private final JTextField txtHasta = new JTextField(10);
-    private final JButton btnConsultar = new JButton("Consultar");
+    private final FiltroPeriodoEmpleado filtroPeriodo = new FiltroPeriodoEmpleado(null, this::consultar);
+    private final JTabbedPane reportes = new JTabbedPane();
+    private final List<TablaReporte> tablas = new ArrayList<>();
     private final JLabel lblMensaje = new JLabel(" ");
-    private final DefaultTableModel meses = modelo(
+    private final ModeloTabla meses = new ModeloTabla(
             new String[]{"Mes", "Ventas locales", "Pedidos", "Cobros", "Reembolsos", "Compras", "Diferencia"},
             YearMonth.class, Long.class, Long.class, BigDecimal.class, BigDecimal.class, BigDecimal.class,
             BigDecimal.class);
-    private final DefaultTableModel metodos = modelo(
+    private final ModeloTabla metodos = new ModeloTabla(
             new String[]{"Método", "Cantidad de pagos", "Total cobrado"},
             String.class, Long.class, BigDecimal.class);
-    private final DefaultTableModel productos = modelo(
+    private final ModeloTabla productos = new ModeloTabla(
             new String[]{"ID", "Producto", "Unidades vendidas", "Subtotal sin IVA"},
             Integer.class, String.class, Long.class, BigDecimal.class);
     private boolean cargando;
+    private boolean oscuro;
+    private Color tipoMensaje = Tema.TEXTO_SECUNDARIO;
 
-    public PanelEstadisticas(Sesion sesion) {
+    public PanelEstadisticas(Sesion sesion, boolean oscuro) {
+        super(new BorderLayout(0, 14));
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_ESTADISTICAS_FINANCIERAS)) {
             throw new IllegalArgumentException("Se requiere un empleado autorizado.");
         }
         this.sesion = sesion;
-        LocalDate hoy = LocalDate.now(ZoneId.of("America/Guayaquil"));
-        txtDesde.setText(hoy.withDayOfMonth(1).toString());
-        txtHasta.setText(hoy.toString());
-        setLayout(new BorderLayout(0, 12));
-        setBackground(Tema.FONDO);
-        setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        setBorder(BorderFactory.createEmptyBorder(20, 30, 18, 30));
         configurarVista();
+        aplicarTema(oscuro);
     }
 
     private void configurarVista() {
-        JLabel titulo = new JLabel("Estadísticas comerciales y financieras");
-        titulo.setFont(Tema.FUENTE_TITULO);
-
-        JPanel fechas = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        fechas.setOpaque(false);
-        agregarFecha(fechas, "Desde", txtDesde);
-        agregarFecha(fechas, "Hasta", txtHasta);
-        Tema.aplicarBotonPrincipal(btnConsultar);
-        fechas.add(btnConsultar);
-
-        JPanel encabezado = new JPanel(new BorderLayout(0, 8));
+        JPanel encabezado = new JPanel(new BorderLayout(0, 12));
         encabezado.setOpaque(false);
-        encabezado.add(titulo, BorderLayout.NORTH);
-        encabezado.add(fechas, BorderLayout.SOUTH);
+        encabezado.add(PanelInventario.titulo("Estadisticas Comerciales y Financieras", 30), BorderLayout.NORTH);
+        encabezado.add(filtroPeriodo, BorderLayout.CENTER);
         add(encabezado, BorderLayout.NORTH);
 
-        JTabbedPane reportes = new JTabbedPane();
-        reportes.addTab("Por mes", crearReporte(meses, "USD · Diferencia = cobros − reembolsos − compras"));
-        reportes.addTab("Métodos de pago", crearReporte(metodos, "Cobros originales del período en USD"));
+        reportes.setFont(Tema.fuenteInter(17));
+        reportes.addTab("Por mes", crearReporte(meses, "USD · Diferencia = cobros − reembolsos − compras",
+                new int[]{100, 140, 100, 135, 135, 135, 135}, 1));
+        reportes.addTab("Métodos de pago", crearReporte(metodos, "Cobros originales del período en USD",
+                new int[]{360, 180, 180}, 1));
         reportes.addTab("Productos más vendidos", crearReporte(productos,
-                "Hasta 20 productos de ventas con pago vigente · Subtotal en USD"));
+                "Hasta 20 productos de ventas con pago vigente · Subtotal en USD", new int[]{75, 420, 165, 155}, 2));
         add(reportes, BorderLayout.CENTER);
 
         lblMensaje.setFont(Tema.FUENTE_PEQUENA);
         add(lblMensaje, BorderLayout.SOUTH);
-        btnConsultar.addActionListener(e -> consultar());
-        txtDesde.addActionListener(e -> consultar());
-        txtHasta.addActionListener(e -> consultar());
     }
 
-    private void agregarFecha(JPanel panel, String texto, JTextField campo) {
-        JLabel etiqueta = new JLabel(texto);
-        etiqueta.setLabelFor(campo);
-        panel.add(etiqueta);
-        panel.add(campo);
-    }
-
-    private JPanel crearReporte(DefaultTableModel modelo, String leyenda) {
+    private JPanel crearReporte(ModeloTabla modelo, String leyenda, int[] anchos, int primeraCifra) {
         JPanel panel = new JPanel(new BorderLayout(0, 8));
-        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
         JLabel nota = new JLabel(leyenda);
         nota.setFont(Tema.FUENTE_PEQUENA);
         panel.add(nota, BorderLayout.NORTH);
         JTable tabla = new JTable(modelo);
+        EstiloGestionEmpleado.configurarTabla(tabla, () -> oscuro, anchos, columna ->
+                columna < primeraCifra ? SwingConstants.LEFT : SwingConstants.RIGHT);
         tabla.setAutoCreateRowSorter(true);
-        tabla.setRowHeight(34);
-        tabla.setFillsViewportHeight(true);
-        panel.add(new JScrollPane(tabla), BorderLayout.CENTER);
+        JScrollPane scroll = new JScrollPane(tabla);
+        JPanel superficie = PanelInventario.tablaAjustable(tabla, scroll);
+        modelo.addTableModelListener(e -> superficie.revalidate());
+        JPanel cuerpo = new JPanel();
+        cuerpo.setOpaque(false);
+        cuerpo.setLayout(new BoxLayout(cuerpo, BoxLayout.Y_AXIS));
+        cuerpo.add(superficie);
+        cuerpo.add(Box.createVerticalGlue());
+        panel.add(cuerpo, BorderLayout.CENTER);
+        tablas.add(new TablaReporte(tabla, scroll, superficie));
         return panel;
     }
 
-    private static DefaultTableModel modelo(String[] columnas, Class<?>... tipos) {
-        return new DefaultTableModel(columnas, 0) {
-            @Override
-            public boolean isCellEditable(int fila, int columna) {
-                return false;
-            }
-
-            @Override
-            public Class<?> getColumnClass(int columna) {
-                return tipos[columna];
-            }
-        };
+    public void aplicarTema(boolean oscuro) {
+        this.oscuro = oscuro;
+        Tema.PaletaAcceso paleta = Tema.paletaAcceso(oscuro);
+        EstiloGestionEmpleado.aplicarTema(this, oscuro);
+        filtroPeriodo.aplicarTema(oscuro);
+        reportes.setBackground(paleta.fondo());
+        reportes.setForeground(paleta.textoSecundario());
+        Color celeste = oscuro ? paleta.textoHover() : Tema.CELESTE;
+        reportes.putClientProperty("FlatLaf.style", Map.of(
+                "selectedForeground", paleta.textoHover(), "hoverForeground", paleta.textoHover(),
+                "focusForeground", paleta.textoHover(), "underlineColor", celeste, "inactiveUnderlineColor", celeste,
+                "hoverColor", paleta.fondo(), "focusColor", PanelInventario.fondoCampo(oscuro),
+                "tabSelectionHeight", 2, "tabHeight", 37, "showContentSeparator", false));
+        tablas.forEach(reporte -> EstiloGestionEmpleado.aplicarTemaTabla(
+                reporte.tabla(), reporte.scroll(), reporte.superficie(), oscuro));
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(tipoMensaje, oscuro));
+        repaint();
     }
 
     public void consultar() {
         if (cargando) {
             return;
         }
-        LocalDate desde;
-        LocalDate hasta;
+        Periodo periodo;
         try {
-            desde = LocalDate.parse(txtDesde.getText().trim());
-            hasta = LocalDate.parse(txtHasta.getText().trim());
-        } catch (DateTimeParseException e) {
-            mensaje("Ingresa las fechas en formato AAAA-MM-DD.", Tema.ERROR);
-            return;
-        }
-        if (desde.isAfter(hasta) || desde.getYear() < 1 || hasta.getYear() > 9999) {
-            mensaje("La fecha inicial debe ser anterior o igual a la final y ambas deben ser válidas.", Tema.ERROR);
+            periodo = filtroPeriodo.leerPeriodo();
+        } catch (IllegalArgumentException e) {
+            mensaje(e.getMessage(), Tema.ERROR);
             return;
         }
 
         establecerCargando(true);
-        meses.setRowCount(0);
-        metodos.setRowCount(0);
-        productos.setRowCount(0);
+        meses.mostrar(List.of());
+        metodos.mostrar(List.of());
+        productos.mostrar(List.of());
         mensaje("Consultando estadísticas...", Tema.TEXTO_SECUNDARIO);
         new SwingWorker<Reporte, Void>() {
             @Override
             protected Reporte doInBackground() throws Exception {
-                return new EstadisticasDAO().consultar(sesion.getIdPersona(), desde, hasta);
+                return new EstadisticasDAO().consultar(sesion.getIdPersona(), periodo.desde(), periodo.hastaConsulta());
             }
 
             @Override
             protected void done() {
                 try {
-                    mostrar(get(), desde, hasta);
+                    mostrar(get(), periodo);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     mensaje("Se interrumpió la consulta.", Tema.ERROR);
@@ -165,31 +154,25 @@ public class PanelEstadisticas extends JPanel {
         }.execute();
     }
 
-    private void mostrar(Reporte reporte, LocalDate desde, LocalDate hasta) {
-        for (Mes mes : reporte.meses()) {
-            meses.addRow(new Object[]{mes.periodo(), mes.ventasPresenciales(), mes.pedidos(),
-                    mes.cobros(), mes.reembolsos(), mes.compras(), mes.diferencia()});
-        }
-        for (Metodo metodo : reporte.metodos()) {
-            metodos.addRow(new Object[]{metodo.nombre(), metodo.pagos(), metodo.cobros()});
-        }
-        for (ProductoVendido producto : reporte.productos()) {
-            productos.addRow(new Object[]{producto.id(), producto.nombre(), producto.unidades(), producto.subtotal()});
-        }
-        mensaje(desde + " a " + hasta + (reporte.meses().isEmpty() ? " · Sin movimientos" : ""),
+    private void mostrar(Reporte reporte, Periodo periodo) {
+        meses.mostrar(reporte.meses().stream().map(mes -> new Object[]{mes.periodo(), mes.ventasPresenciales(),
+                mes.pedidos(), mes.cobros(), mes.reembolsos(), mes.compras(), mes.diferencia()}).toList());
+        metodos.mostrar(reporte.metodos().stream().map(metodo ->
+                new Object[]{metodo.nombre(), metodo.pagos(), metodo.cobros()}).toList());
+        productos.mostrar(reporte.productos().stream().map(producto ->
+                new Object[]{producto.id(), producto.nombre(), producto.unidades(), producto.subtotal()}).toList());
+        mensaje(periodo.descripcion() + (reporte.meses().isEmpty() ? " · Sin movimientos" : ""),
                 Tema.TEXTO_SECUNDARIO);
     }
 
     private void establecerCargando(boolean valor) {
         cargando = valor;
-        txtDesde.setEnabled(!valor);
-        txtHasta.setEnabled(!valor);
-        btnConsultar.setEnabled(!valor);
+        filtroPeriodo.habilitarControles(!valor);
     }
 
     private void mensaje(String texto, Color color) {
+        tipoMensaje = color;
         lblMensaje.setText(texto);
-        lblMensaje.setForeground(color);
-        lblMensaje.setToolTipText(texto);
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(color, oscuro));
     }
 }

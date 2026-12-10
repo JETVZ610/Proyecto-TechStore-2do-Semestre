@@ -125,8 +125,12 @@ final class EstiloGestionEmpleado {
             });
         } else if (componente instanceof JTextField entrada) {
             Color lectura = oscuro ? Color.decode("#1B283E") : Tema.FONDO;
-            aplicarEstiloConBorde(entrada, Map.of("focusedBackground", campo,
-                    "disabledBackground", lectura, "inactiveBackground", lectura), borde);
+            Map<String, Object> estilo = new HashMap<>(Map.of("focusedBackground", campo,
+                    "disabledBackground", lectura, "inactiveBackground", lectura));
+            if (entrada instanceof JPasswordField) {
+                estilo.put("showRevealButton", true);
+            }
+            aplicarEstiloConBorde(entrada, estilo, borde);
             entrada.setBackground(entrada.isEditable() ? campo : lectura);
             entrada.setSelectionColor(seleccion);
             entrada.setSelectedTextColor(paleta.texto());
@@ -254,10 +258,16 @@ final class EstiloGestionEmpleado {
 
     static final class ModeloTabla extends AbstractTableModel {
         private final String[] columnas;
+        private final Class<?>[] tipos;
         private List<Object[]> filas = List.of();
 
         ModeloTabla(String... columnas) {
+            this(columnas, new Class<?>[0]);
+        }
+
+        ModeloTabla(String[] columnas, Class<?>... tipos) {
             this.columnas = columnas;
+            this.tipos = tipos;
         }
 
         void mostrar(List<Object[]> filas) {
@@ -268,6 +278,7 @@ final class EstiloGestionEmpleado {
         @Override public int getRowCount() { return filas.size(); }
         @Override public int getColumnCount() { return columnas.length; }
         @Override public String getColumnName(int columna) { return columnas[columna]; }
+        @Override public Class<?> getColumnClass(int columna) { return tipos.length == 0 ? Object.class : tipos[columna]; }
         @Override public Object getValueAt(int fila, int columna) { return filas.get(fila)[columna]; }
     }
 }

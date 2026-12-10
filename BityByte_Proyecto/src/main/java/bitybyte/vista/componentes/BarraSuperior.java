@@ -9,7 +9,7 @@ public class BarraSuperior extends JPanel {
     private final JButton menu;
 
     public BarraSuperior(String nombre, String rol, Runnable alternarMenu, Runnable cambiarContrasena,
-                         java.util.function.BooleanSupplier oscuro, Runnable cambiarTema) {
+                         java.util.function.BooleanSupplier oscuro, Runnable cambiarTema, Runnable cerrarSesion) {
         super(new BorderLayout(12, 0));
         setOpaque(false);
         setPreferredSize(new Dimension(0, 96));
@@ -56,6 +56,7 @@ public class BarraSuperior extends JPanel {
         JButton perfil = BarraTienda.icono(new BarraTienda.Icono("perfil"), "Menú de perfil", null);
         perfil.addActionListener(e -> BarraTienda.mostrarPerfil(perfil, nombre, rol,
                 new BarraTienda.AccionPerfil(oscuro.getAsBoolean() ? "Modo claro" : "Modo oscuro", cambiarTema, "#28415C"),
+                new BarraTienda.AccionPerfil("Cerrar sesión", cerrarSesion, "#28415C"),
                 new BarraTienda.AccionPerfil("Cambiar contraseña", cambiarContrasena, "#8A354A")));
         JPanel derecha = new JPanel(new GridBagLayout());
         derecha.setOpaque(false);

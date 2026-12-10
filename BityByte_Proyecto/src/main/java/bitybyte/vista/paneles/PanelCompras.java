@@ -29,9 +29,10 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.function.IntUnaryOperator;
 
@@ -39,7 +40,7 @@ public class PanelCompras extends JPanel {
     private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
     private static final String TODOS = "Todos los proveedores";
 
-    record Entrada(Proveedor proveedor, CompraRegistrada compra) {}
+    private record Entrada(Proveedor proveedor, CompraRegistrada compra) {}
     private record FilaCompra(Entrada entrada, BigDecimal total) {}
     private record Historial(List<Proveedor> proveedores, List<FilaCompra> compras) {}
 
@@ -200,8 +201,12 @@ public class PanelCompras extends JPanel {
         mensaje.setText("Cargando compras…");
         new SwingWorker<Historial, Void>() {
             @Override protected Historial doInBackground() throws SQLException {
+                var historial = new CompraDAO().listarHistorial(sesion.getIdPersona());
                 List<Proveedor> proveedores = new ProveedorDAO().listar(sesion.getIdPersona());
-                List<FilaCompra> filas = listarCompras(sesion, proveedores).stream()
+                Map<String, Proveedor> porRuc = new HashMap<>();
+                proveedores.forEach(proveedor -> porRuc.put(proveedor.getRuc(), proveedor));
+                List<FilaCompra> filas = historial.stream()
+                        .map(compra -> new Entrada(porRuc.get(compra.ruc()), compra.compra()))
                         .map(entrada -> new FilaCompra(entrada, entrada.compra().totales().total()))
                         .toList();
                 return new Historial(proveedores, filas);
@@ -241,19 +246,6 @@ public class PanelCompras extends JPanel {
                 }
             }
         }.execute();
-    }
-
-    static List<Entrada> listarCompras(Sesion sesion, List<Proveedor> proveedores) throws SQLException {
-        CompraDAO dao = new CompraDAO();
-        List<Entrada> compras = new ArrayList<>();
-        for (Proveedor proveedor : proveedores) {
-            for (CompraRegistrada compra : dao.listarHistorial(proveedor.getRuc(), sesion.getIdPersona())) {
-                compras.add(new Entrada(proveedor, compra));
-            }
-        }
-        compras.sort(Comparator.comparing((Entrada entrada) -> entrada.compra().fecha())
-                .thenComparingInt(entrada -> entrada.compra().id()).reversed());
-        return compras;
     }
 
     private void filtrar() {

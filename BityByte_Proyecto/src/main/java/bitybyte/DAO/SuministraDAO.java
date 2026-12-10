@@ -1,5 +1,6 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.ReglaNegocioException;
 import bitybyte.database.Conexion;
 import bitybyte.enums.EstadoProducto;
 import bitybyte.enums.OperacionEmpleado;
@@ -116,10 +117,10 @@ public class SuministraDAO {
                     comprobarDisponibilidad(con, idProducto, ruc);
                     BigDecimal precioActual = precioParaConfirmar(con, ruc, idProducto);
                     if (precioAnterior == null && precioActual != null) {
-                        throw new IllegalStateException("El proveedor ya ofrece este producto. Actualiza las ofertas para ver su precio.");
+                        throw new ReglaNegocioException("El proveedor ya ofrece este producto. Actualiza las ofertas para ver su precio.");
                     }
                     if (precioAnterior != null && (precioActual == null || precioAnterior.compareTo(precioActual) != 0)) {
-                        throw new IllegalStateException("La oferta cambió. Actualiza las ofertas antes de volver a editarla.");
+                        throw new ReglaNegocioException("La oferta cambió. Actualiza las ofertas antes de volver a editarla.");
                     }
                     if (guardarPrecio(con, precioAnterior == null ? insertar : actualizar, precio, ruc, idProducto) != 1) {
                         throw new SQLException("No se pudo guardar la oferta.");

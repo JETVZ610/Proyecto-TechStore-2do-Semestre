@@ -1,5 +1,7 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.OperacionNoAutorizadaException;
+import bitybyte.excepciones.RegistroDuplicadoException;
 import bitybyte.DAO.VentaDAO.VentaHistorica;
 import bitybyte.database.Conexion;
 import bitybyte.modelo.personas.ClienteOnline;
@@ -152,7 +154,7 @@ public class ClienteOnlineDAO {
             ps.setInt(1, idPersona);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    throw new IllegalArgumentException("La persona ya dispone de una cuenta online.");
+                    throw new RegistroDuplicadoException("La persona ya dispone de una cuenta online.");
                 }
             }
         }
@@ -193,7 +195,7 @@ public class ClienteOnlineDAO {
                     persona = personaDAO.insertar(con, cedula, nombres, apellidos, correo, telefonos, direccion);
                 } catch (SQLException e) {
                     if (e.getErrorCode() == 2601 || e.getErrorCode() == 2627) {
-                        throw new IllegalArgumentException("La cédula o el correo ya está registrado.", e);
+                        throw new RegistroDuplicadoException("La cédula o el correo ya está registrado.", e);
                     }
                     throw e;
                 }
@@ -276,7 +278,7 @@ public class ClienteOnlineDAO {
             ps.setInt(1, idPersona);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    throw new SecurityException("Se requiere una cuenta online activa.");
+                    throw new OperacionNoAutorizadaException("Se requiere una cuenta online activa.");
                 }
             }
         }
@@ -376,7 +378,7 @@ public class ClienteOnlineDAO {
                     || !responsable.estaActivo()
                     || !responsable.tieneRol("Empleado Admin")) {
 
-                throw new SecurityException(
+                throw new OperacionNoAutorizadaException(
                         "No tiene autorización para modificar "
                                 + "el estado de la cuenta online.");
             }

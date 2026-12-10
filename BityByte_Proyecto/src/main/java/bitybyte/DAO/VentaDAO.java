@@ -1,6 +1,9 @@
 package bitybyte.DAO;
 
 import bitybyte.DAO.TasaIVADAO.IVA;
+import bitybyte.excepciones.ProductoNoDisponibleException;
+import bitybyte.excepciones.ReglaNegocioException;
+import bitybyte.excepciones.StockInsuficienteException;
 import bitybyte.modelo.inventario.Producto;
 import bitybyte.modelo.personas.Ciudad;
 import bitybyte.modelo.personas.Direccion;
@@ -166,11 +169,11 @@ public class VentaDAO {
         List<Linea> definitivas = verificarProductos(con, ordenadas);
         String metodo = listarMetodos(con).stream().filter(opcion -> opcion.id() == idMetodo)
                 .map(Metodo::nombre).findFirst()
-                .orElseThrow(() -> new IllegalStateException("El método de pago ya no está disponible."));
+                .orElseThrow(() -> new ReglaNegocioException("El método de pago ya no está disponible."));
         LocalDateTime fecha = tasaIVADAO.fechaServidor(con);
         IVA iva = tasaIVADAO.consultarIVA(con, fecha.toLocalDate(), true);
         if (iva.id() != ivaMostrado.id() || iva.porcentaje().compareTo(ivaMostrado.porcentaje()) != 0) {
-            throw new IllegalStateException("El IVA cambió. Actualiza y revisa los importes.");
+            throw new ReglaNegocioException("El IVA cambió. Actualiza y revisa los importes.");
         }
 
         BigDecimal total = calcularImportes(definitivas, iva.porcentaje()).total();
@@ -202,16 +205,26 @@ public class VentaDAO {
             anterior = id;
 
             Producto actual = productoDAO.buscarPorId(con, id, true);
-            if (actual == null || !actual.puedeVenderse(linea.cantidad())) {
-                throw new IllegalStateException("El producto #" + id + " no está disponible en la cantidad solicitada.");
-            }
+            verificarDisponibilidad(actual, linea.cantidad(),
+                    "El producto #" + id + " no está disponible en la cantidad solicitada.");
             BigDecimal precio = BigDecimal.valueOf(actual.getPrecioVenta()).setScale(2);
             if (precio.compareTo(linea.precio()) != 0) {
-                throw new IllegalStateException("Cambió el precio del producto #" + id + ". Actualiza la venta.");
+                throw new ReglaNegocioException("Cambió el precio del producto #" + id + ". Actualiza la venta.");
             }
             definitivas.add(new Linea(id, actual.getNombre(), linea.cantidad(), precio));
         }
         return definitivas;
+    }
+
+    static void verificarDisponibilidad(Producto producto, int cantidad, String mensaje) {
+        if (producto != null && producto.puedeVenderse(cantidad)) {
+            return;
+        }
+        if (producto != null && producto.estaActivo() && producto.getPrecioVenta() != null
+                && cantidad > 0 && !producto.tieneStock(cantidad)) {
+            throw new StockInsuficienteException(mensaje);
+        }
+        throw new ProductoNoDisponibleException(mensaje);
     }
 
     List<Metodo> listarMetodos(Connection con) throws SQLException {

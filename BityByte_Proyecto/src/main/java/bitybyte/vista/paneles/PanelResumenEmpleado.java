@@ -2,12 +2,12 @@ package bitybyte.vista.paneles;
 
 import bitybyte.DAO.ClienteDAO;
 import bitybyte.DAO.ClienteOnlineDAO;
+import bitybyte.DAO.CompraDAO;
 import bitybyte.DAO.EmpleadoDAO;
 import bitybyte.DAO.EstadisticasDAO;
 import bitybyte.DAO.FinanzasDAO;
 import bitybyte.DAO.PedidoDAO;
 import bitybyte.DAO.ProductoDAO;
-import bitybyte.DAO.ProveedorDAO;
 import bitybyte.enums.EstadoPedido;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.inventario.Producto;
@@ -244,12 +244,8 @@ public class PanelResumenEmpleado extends JPanel {
         if (compras != null) {
             compras.valores("—", "—");
             cargar(actual, () -> {
-                var proveedores = new ProveedorDAO().listar(empleado);
                 LocalDate inicio = semana(fecha).desde();
-                var recientes = PanelCompras.listarCompras(sesion, proveedores).stream().filter(entrada -> {
-                    LocalDate compra = entrada.compra().fecha().toLocalDate();
-                    return !compra.isBefore(inicio) && !compra.isAfter(fecha);
-                }).toList();
+                var recientes = new CompraDAO().listarHistorial(empleado, inicio, fecha);
                 BigDecimal total = recientes.stream().map(entrada -> entrada.compra().totales().total())
                         .reduce(BigDecimal.ZERO, BigDecimal::add);
                 return new Compras(recientes.size(), total);

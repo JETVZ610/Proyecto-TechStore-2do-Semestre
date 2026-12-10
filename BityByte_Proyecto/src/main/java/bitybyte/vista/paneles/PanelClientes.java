@@ -16,6 +16,10 @@ import net.miginfocom.swing.MigLayout;
 import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.text.AbstractDocument;
+import javax.swing.text.AttributeSet;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.DocumentFilter;
 import java.awt.*;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -255,6 +259,20 @@ public class PanelClientes extends JPanel {
             return;
         }
         JTextField entrada = new JTextField(20);
+        ((AbstractDocument) entrada.getDocument()).setDocumentFilter(new DocumentFilter() {
+            @Override public void insertString(FilterBypass filtro, int posicion, String texto, AttributeSet atributos)
+                    throws BadLocationException {
+                replace(filtro, posicion, 0, texto, atributos);
+            }
+
+            @Override public void replace(FilterBypass filtro, int posicion, int largo, String texto,
+                                          AttributeSet atributos) throws BadLocationException {
+                if (texto == null || (texto.matches("[0-9]*")
+                        && filtro.getDocument().getLength() - largo + texto.length() <= 10)) {
+                    super.replace(filtro, posicion, largo, texto, atributos);
+                }
+            }
+        });
         JPanel campos = EstiloGestionEmpleado.campos();
         EstiloGestionEmpleado.campo(campos, "Cédula del cliente", entrada);
         JTextArea aviso = EstiloGestionEmpleado.texto(" ", 40);

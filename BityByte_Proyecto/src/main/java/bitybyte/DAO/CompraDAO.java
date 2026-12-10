@@ -1,5 +1,7 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.ProductoNoDisponibleException;
+import bitybyte.excepciones.ReglaNegocioException;
 import bitybyte.DAO.SuministraDAO.OfertaCompra;
 import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.database.Conexion;
@@ -10,6 +12,7 @@ import bitybyte.modelo.inventario.Producto;
 
 import java.math.BigDecimal;
 import java.sql.*;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -39,6 +42,8 @@ public class CompraDAO {
         }
     }
 
+    public record CompraConProveedor(String ruc, CompraRegistrada compra) {}
+
     public DatosCompra preparar(String ruc, int idResponsable) throws SQLException {
         try (Connection con = Conexion.obtenerConexion()) {
             empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_COMPRAS);
@@ -66,7 +71,7 @@ public class CompraDAO {
                     for (LineaCompra linea : ordenadas) {
                         BigDecimal vigente = suministraDAO.precioParaConfirmar(con, ruc, linea.oferta().idProducto());
                         if (vigente == null || vigente.compareTo(linea.oferta().precio()) != 0) {
-                            throw new IllegalStateException("La oferta cambió. Actualiza y revisa los importes.");
+                            throw new ReglaNegocioException("La oferta cambió. Actualiza y revisa los importes.");
                         }
                         precios.add(vigente);
                     }
@@ -75,7 +80,7 @@ public class CompraDAO {
                     IVA vigente = tasaIVADAO.consultarIVA(con, fecha.toLocalDate(), true);
                     if (vigente.id() != ivaMostrado.id()
                             || vigente.porcentaje().compareTo(ivaMostrado.porcentaje()) != 0) {
-                        throw new IllegalStateException("El IVA cambió. Actualiza y revisa los importes.");
+                        throw new ReglaNegocioException("El IVA cambió. Actualiza y revisa los importes.");
                     }
 
                     int idCompra = insertarCompra(con, ruc, idResponsable, fecha, vigente.id());
@@ -96,7 +101,7 @@ public class CompraDAO {
             Producto producto = productoDAO.buscarPorId(con, id, true);
             if (producto == null || producto.getEstado() == EstadoProducto.DESCONTINUADO
                     || producto.getEstado() != linea.oferta().estado()) {
-                throw new IllegalStateException("Cambió el estado del producto #" + id + ". Actualiza la oferta.");
+                throw new ProductoNoDisponibleException("Cambió el estado del producto #" + id + ". Actualiza la oferta.");
             }
             if ((long) producto.getStock() + linea.cantidad() > Integer.MAX_VALUE) {
                 throw new IllegalArgumentException("La compra supera el stock máximo del producto #" + id + ".");
@@ -114,7 +119,7 @@ public class CompraDAO {
             ps.setString(1, ruc);
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    throw new IllegalStateException("El proveedor ya no está activo.");
+                    throw new ReglaNegocioException("El proveedor ya no está activo.");
                 }
             }
         }
@@ -184,8 +189,29 @@ public class CompraDAO {
     }
 
     public List<CompraRegistrada> listarHistorial(String ruc, int idResponsable) throws SQLException {
+        return consultarHistorial(idResponsable, "WHERE c.RUC_Proveedor = ?", ps -> ps.setString(1, ruc))
+                .stream().map(CompraConProveedor::compra).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+    }
+
+    public List<CompraConProveedor> listarHistorial(int idResponsable) throws SQLException {
+        return consultarHistorial(idResponsable, "", ps -> { });
+    }
+
+    public List<CompraConProveedor> listarHistorial(int idResponsable, LocalDate desde, LocalDate hasta) throws SQLException {
+        FinanzasDAO.validarPeriodo(desde, hasta);
+        return consultarHistorial(idResponsable, "WHERE c.Fecha_Compra BETWEEN ? AND ?",
+                ps -> FinanzasDAO.asignarPeriodo(ps, 1, desde, hasta));
+    }
+
+    @FunctionalInterface
+    private interface ParametrosHistorial {
+        void asignar(PreparedStatement sentencia) throws SQLException;
+    }
+
+    private List<CompraConProveedor> consultarHistorial(int idResponsable, String condicion, ParametrosHistorial parametros)
+            throws SQLException {
         String sql = """
-                SELECT c.ID_Compra, c.Fecha_Compra, e.Cod_Empleado,
+                SELECT c.ID_Compra, c.Fecha_Compra, c.RUC_Proveedor, e.Cod_Empleado,
                        NULLIF(CONCAT(emp.Nombres, N' ', emp.Apellidos), N' ') AS Nombre_Empleado, i.Porcentaje,
                        d.ID_Producto, p.Nombre_Producto, d.Cantidad, d.Precio_Unitario_Compra
                 FROM COMPRA c
@@ -194,13 +220,13 @@ public class CompraDAO {
                 INNER JOIN TASA_IVA i ON i.ID_IVA = c.ID_IVA
                 INNER JOIN DETALLE_COMPRA d ON d.ID_Compra = c.ID_Compra
                 INNER JOIN PRODUCTO p ON p.ID_Producto = d.ID_Producto
-                WHERE c.RUC_Proveedor = ?
+                %s
                 ORDER BY c.Fecha_Compra DESC, c.ID_Compra DESC, d.Nro_Linea
-                """;
+                """.formatted(condicion);
         try (Connection con = Conexion.obtenerConexion()) {
             empleadoDAO.verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_COMPRAS);
             try (PreparedStatement ps = con.prepareStatement(sql)) {
-                ps.setString(1, ruc);
+                parametros.asignar(ps);
                 try (ResultSet rs = ps.executeQuery()) {
                     return construirHistorial(rs);
                 }
@@ -208,12 +234,13 @@ public class CompraDAO {
         }
     }
 
-    private List<CompraRegistrada> construirHistorial(ResultSet rs) throws SQLException {
-        List<CompraRegistrada> compras = new ArrayList<>();
+    private List<CompraConProveedor> construirHistorial(ResultSet rs) throws SQLException {
+        List<CompraConProveedor> compras = new ArrayList<>();
         boolean hayFila = rs.next();
         while (hayFila) {
             int id = rs.getInt("ID_Compra");
             LocalDateTime fecha = rs.getTimestamp("Fecha_Compra").toLocalDateTime();
+            String ruc = rs.getString("RUC_Proveedor");
             String empleado = rs.getString("Cod_Empleado");
             String nombreEmpleado = rs.getNString("Nombre_Empleado");
             BigDecimal porcentaje = rs.getBigDecimal("Porcentaje");
@@ -223,7 +250,8 @@ public class CompraDAO {
                         rs.getInt("Cantidad"), rs.getBigDecimal("Precio_Unitario_Compra")));
                 hayFila = rs.next();
             } while (hayFila && rs.getInt("ID_Compra") == id);
-            compras.add(new CompraRegistrada(id, fecha, empleado, nombreEmpleado, porcentaje, List.copyOf(detalles)));
+            CompraRegistrada compra = new CompraRegistrada(id, fecha, empleado, nombreEmpleado, porcentaje, List.copyOf(detalles));
+            compras.add(new CompraConProveedor(ruc, compra));
         }
         return compras;
     }

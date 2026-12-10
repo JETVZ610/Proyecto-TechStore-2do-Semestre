@@ -58,13 +58,14 @@ final class PanelComparacionOfertas extends JPanel {
         buscar.putClientProperty("JTextField.placeholderText", "Buscar por ID, nombre o marca…");
         buscar.getAccessibleContext().setAccessibleName("Buscar producto");
         categorias.addItem("Todas las categorías");
+        categorias.setPrototypeDisplayValue("Todas las categorías");
         categorias.getAccessibleContext().setAccessibleName("Categoría del producto");
         estados.getAccessibleContext().setAccessibleName("Estado del producto");
         JPanel filtros = new JPanel(new MigLayout("insets 0, fillx, gap 8", "[grow,fill][156!,fill][148!,fill]"));
         filtros.setOpaque(false);
         filtros.add(buscar, "wmin 0, h 36!");
-        filtros.add(categorias, "h 36!");
-        filtros.add(estados, "h 36!");
+        filtros.add(categorias, "wmin 0, h 36!");
+        filtros.add(estados, "wmin 0, h 36!");
         add(filtros, "span 2");
 
         rejilla = new RejillaProductosOfrecidos(oscuro, this::mostrarOfertas);

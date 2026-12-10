@@ -8,186 +8,179 @@ import bitybyte.enums.OperacionEmpleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.TarjetaEstadistica;
+import bitybyte.vista.paneles.FiltroPeriodoEmpleado.Periodo;
 
 import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
+import javax.swing.table.AbstractTableModel;
+import javax.swing.table.TableColumn;
 import javax.swing.table.TableRowSorter;
 import java.awt.*;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
 
 public class PanelFinanzas extends JPanel {
     private static final String SOLO_VENTAS = "Solo ventas";
-
     private static final DateTimeFormatter FECHA_HORA = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private final Sesion sesion;
-    private final JTextField txtDesde = new JTextField(10);
-    private final JTextField txtHasta = new JTextField(10);
-    private final JButton btnConsultar = new JButton("Consultar");
     private final JComboBox<String> cmbTipo = new JComboBox<>();
+    private final FiltroPeriodoEmpleado filtroPeriodo = new FiltroPeriodoEmpleado(cmbTipo, this::consultar);
     private final JLabel lblMensaje = new JLabel(" ");
-    private final TarjetaEstadistica ingresos = new TarjetaEstadistica("Cobros", Tema.EXITO);
-    private final TarjetaEstadistica gastos = new TarjetaEstadistica("Compras", Tema.PRINCIPAL);
-    private final TarjetaEstadistica reembolsos = new TarjetaEstadistica("Reembolsos", Tema.ADVERTENCIA);
-    private final TarjetaEstadistica diferencia = new TarjetaEstadistica("Diferencia", Tema.PRINCIPAL);
-
-    private final DefaultTableModel modelo = new DefaultTableModel(
-            new String[]{"Fecha", "Movimiento", "Referencia", "Cliente o proveedor", "Método de pago", "Monto USD"}, 0) {
-        @Override
-        public boolean isCellEditable(int fila, int columna) {
-            return false;
-        }
-
-        @Override
-        public Class<?> getColumnClass(int columna) {
-            return switch (columna) {
-                case 2 -> Integer.class;
-                case 5 -> BigDecimal.class;
-                default -> String.class;
-            };
-        }
-    };
-    private final TableRowSorter<DefaultTableModel> filtros = new TableRowSorter<>(modelo);
+    private final TarjetaEstadistica ingresos = new TarjetaEstadistica("Cobros", "");
+    private final TarjetaEstadistica gastos = new TarjetaEstadistica("Compras", "");
+    private final TarjetaEstadistica reembolsos = new TarjetaEstadistica("Reembolsos", "");
+    private final TarjetaEstadistica diferencia = new TarjetaEstadistica("Diferencia", "= Cobros − Reembolsos − Compras");
+    private final List<TarjetaEstadistica> importes = List.of(ingresos, gastos, reembolsos, diferencia);
+    private final JPanel tarjetas = new JPanel();
+    private final ModeloMovimientos modelo = new ModeloMovimientos();
+    private final TableRowSorter<ModeloMovimientos> filtros = new TableRowSorter<>(modelo);
+    private final JTable tabla = new JTable(modelo);
+    private final JScrollPane scroll = new JScrollPane(tabla);
+    private final PanelInventario.Superficie superficie = PanelInventario.tablaAjustable(tabla, scroll);
+    private Color tipoMensaje = Tema.TEXTO_SECUNDARIO;
+    private boolean oscuro;
     private boolean cargando;
 
-    public PanelFinanzas(Sesion sesion) {
+    public PanelFinanzas(Sesion sesion, boolean oscuro) {
+        super(new BorderLayout(0, 14));
         if (sesion == null || !sesion.puedeRealizar(OperacionEmpleado.CONSULTAR_FINANZAS)) {
             throw new IllegalArgumentException("Se requiere un empleado autorizado.");
         }
         this.sesion = sesion;
-        LocalDate hoy = LocalDate.now(ZoneId.of("America/Guayaquil"));
-        txtDesde.setText(hoy.withDayOfMonth(1).toString());
-        txtHasta.setText(hoy.toString());
-
-        setLayout(new BorderLayout(0, 12));
-        setBackground(Tema.FONDO);
-        setBorder(BorderFactory.createEmptyBorder(24, 24, 24, 24));
+        setBorder(BorderFactory.createEmptyBorder(20, 30, 18, 30));
         configurarVista();
-        limpiarResultados();
+        aplicarTema(oscuro);
     }
 
     private void configurarVista() {
-        JPanel encabezado = new JPanel(new BorderLayout(0, 8));
+        JPanel encabezado = new JPanel(new BorderLayout(0, 12));
         encabezado.setOpaque(false);
-        JLabel titulo = new JLabel("Movimientos financieros");
-        titulo.setFont(Tema.FUENTE_TITULO);
-        encabezado.add(titulo, BorderLayout.NORTH);
-
-        JPanel fechas = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        fechas.setOpaque(false);
-        JLabel desde = new JLabel("Desde");
-        desde.setLabelFor(txtDesde);
-        JLabel hasta = new JLabel("Hasta");
-        hasta.setLabelFor(txtHasta);
-        fechas.add(desde);
-        fechas.add(txtDesde);
-        fechas.add(hasta);
-        fechas.add(txtHasta);
-        Tema.aplicarBotonPrincipal(btnConsultar);
-        fechas.add(btnConsultar);
-        encabezado.add(fechas, BorderLayout.CENTER);
-
-        JPanel tarjetas = new JPanel(new GridLayout(1, 4, 8, 0));
-        tarjetas.setOpaque(false);
-        tarjetas.add(ingresos);
-        tarjetas.add(gastos);
-        tarjetas.add(reembolsos);
-        tarjetas.add(diferencia);
-        encabezado.add(tarjetas, BorderLayout.SOUTH);
+        encabezado.add(PanelInventario.titulo("Movimientos Financieros", 32), BorderLayout.NORTH);
+        encabezado.add(filtroPeriodo, BorderLayout.CENTER);
+        encabezado.add(crearTarjetas(), BorderLayout.SOUTH);
         add(encabezado, BorderLayout.NORTH);
 
-        JTable tabla = new JTable(modelo);
+        EstiloGestionEmpleado.configurarTabla(tabla, () -> oscuro, new int[]{158, 215, 105, 270, 160, 125},
+                columna -> columna == 5 ? SwingConstants.RIGHT : SwingConstants.LEFT);
+        TableColumn fecha = tabla.getColumnModel().getColumn(0);
+        var rendererFecha = fecha.getCellRenderer();
+        fecha.setCellRenderer((t, valor, seleccionado, foco, fila, columna) -> rendererFecha
+                .getTableCellRendererComponent(t, ((LocalDateTime) valor).format(FECHA_HORA),
+                        seleccionado, foco, fila, columna));
+        TableColumn monto = tabla.getColumnModel().getColumn(5);
+        var rendererMonto = monto.getCellRenderer();
+        monto.setCellRenderer((t, valor, seleccionado, foco, fila, columna) -> rendererMonto
+                .getTableCellRendererComponent(t, moneda((BigDecimal) valor), seleccionado, foco, fila, columna));
         tabla.setRowSorter(filtros);
-        tabla.setRowHeight(34);
-        tabla.setFillsViewportHeight(true);
-        tabla.getColumnModel().getColumn(0).setPreferredWidth(120);
-        tabla.getColumnModel().getColumn(1).setPreferredWidth(135);
-        tabla.getColumnModel().getColumn(3).setPreferredWidth(160);
+        add(superficie, BorderLayout.CENTER);
 
-        JPanel lista = new JPanel(new BorderLayout(0, 8));
-        lista.setOpaque(false);
-        JPanel filtro = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        filtro.setOpaque(false);
-        JLabel tipo = new JLabel("Ver");
-        tipo.setLabelFor(cmbTipo);
-        filtro.add(tipo);
+        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
+        add(lblMensaje, BorderLayout.SOUTH);
         cmbTipo.addItem("Todos los movimientos");
         cmbTipo.addItem(SOLO_VENTAS);
         for (Tipo opcion : Tipo.values()) {
             cmbTipo.addItem(opcion.toString());
         }
-        filtro.add(cmbTipo);
-        JLabel formula = new JLabel("Diferencia = cobros − reembolsos − compras");
-        formula.setFont(Tema.FUENTE_PEQUENA);
-        filtro.add(formula);
-        lista.add(filtro, BorderLayout.NORTH);
-        lista.add(new JScrollPane(tabla), BorderLayout.CENTER);
-        add(lista, BorderLayout.CENTER);
-
-        lblMensaje.setFont(Tema.FUENTE_PEQUENA);
-        add(lblMensaje, BorderLayout.SOUTH);
-        btnConsultar.addActionListener(e -> consultar());
-        txtDesde.addActionListener(e -> consultar());
-        txtHasta.addActionListener(e -> consultar());
         cmbTipo.addActionListener(e -> filtrar());
     }
 
-    public void aplicarPeriodo(LocalDate desde, LocalDate hasta) {
-        txtDesde.setText(desde.toString());
-        txtHasta.setText(hasta.toString());
-        cmbTipo.setSelectedItem(SOLO_VENTAS);
+    private JPanel crearTarjetas() {
+        GridLayout distribucion = new GridLayout(0, 4, 10, 10);
+        tarjetas.setLayout(distribucion);
+        tarjetas.setOpaque(false);
+        for (TarjetaEstadistica importe : importes) {
+            JPanel tarjeta = new PanelInventario.Superficie();
+            tarjeta.setLayout(new BorderLayout());
+            tarjeta.add(importe);
+            tarjetas.add(tarjeta);
+        }
+        tarjetas.addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent e) {
+                int columnas = tarjetas.getWidth() < 690 ? 2 : 4;
+                if (columnas != distribucion.getColumns()) {
+                    distribucion.setColumns(columnas);
+                    tarjetas.revalidate();
+                }
+            }
+        });
+        return tarjetas;
     }
 
-    public void consultar() {
+    public void aplicarTema(boolean oscuro) {
+        this.oscuro = oscuro;
+        EstiloGestionEmpleado.aplicarTema(this, oscuro);
+        EstiloGestionEmpleado.aplicarTemaTabla(tabla, scroll, superficie, oscuro);
+        filtroPeriodo.aplicarTema(oscuro);
+        importes.forEach(tarjeta -> tarjeta.aplicarTema(oscuro));
+        for (Component tarjeta : tarjetas.getComponents()) {
+            tarjeta.setBackground(PanelInventario.fondoTarjeta(oscuro));
+        }
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(tipoMensaje, oscuro));
+        repaint();
+    }
+
+    public void abrir() {
+        filtroPeriodo.establecerMesActual();
+        cmbTipo.setSelectedIndex(0);
+        consultar();
+    }
+
+    public void abrirVentas(LocalDate desde, LocalDate hasta) {
+        filtroPeriodo.fijarPeriodo(desde, hasta);
+        cmbTipo.setSelectedItem(SOLO_VENTAS);
+        consultar();
+    }
+
+    private void consultar() {
         if (cargando) {
             return;
         }
 
-        LocalDate desde;
-        LocalDate hasta;
+        Periodo periodo;
         try {
-            desde = LocalDate.parse(txtDesde.getText().trim());
-            hasta = LocalDate.parse(txtHasta.getText().trim());
-        } catch (DateTimeParseException e) {
-            mensaje("Ingresa las fechas en formato AAAA-MM-DD.", Tema.ERROR);
-            return;
-        }
-
-        if (desde.isAfter(hasta) || desde.getYear() < 1 || hasta.getYear() > 9999) {
-            mensaje("Ingresa un período válido. La fecha inicial debe ser anterior o igual a la final.", Tema.ERROR);
+            periodo = filtroPeriodo.leerPeriodo();
+        } catch (IllegalArgumentException e) {
+            mensaje(e.getMessage(), Tema.ERROR);
             return;
         }
 
         establecerCargando(true);
-        limpiarResultados();
+        modelo.mostrar(List.of());
+        importes.forEach(tarjeta -> tarjeta.actualizarValor("—"));
         mensaje("Consultando movimientos...", Tema.TEXTO_SECUNDARIO);
         new SwingWorker<Resumen, Void>() {
             @Override
             protected Resumen doInBackground() throws Exception {
-                return new FinanzasDAO().consultar(sesion.getIdPersona(), desde, hasta);
+                return new FinanzasDAO().consultar(sesion.getIdPersona(), periodo.desde(), periodo.hastaConsulta());
             }
 
             @Override
             protected void done() {
+                boolean vigente = periodo.equals(filtroPeriodo.leerPeriodo());
                 try {
-                    mostrar(get(), desde, hasta);
+                    Resumen resultado = get();
+                    if (vigente) {
+                        mostrar(resultado, periodo);
+                    }
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     mensaje("Se interrumpió la consulta financiera.", Tema.ERROR);
                 } catch (ExecutionException e) {
-                    Throwable causa = e.getCause();
-                    mensaje(causa instanceof SecurityException ? causa.getMessage()
-                            : "No se pudo consultar el período. Pulsa Consultar para reintentar.", Tema.ERROR);
+                    if (vigente) {
+                        Throwable causa = e.getCause();
+                        mensaje(causa instanceof SecurityException ? causa.getMessage()
+                                : "No se pudo consultar el período. Pulsa Consultar para reintentar.", Tema.ERROR);
+                    }
                 } finally {
                     establecerCargando(false);
-                    if (!desde.toString().equals(txtDesde.getText().trim())
-                            || !hasta.toString().equals(txtHasta.getText().trim())) {
+                    if (!vigente) {
                         consultar();
                     }
                 }
@@ -195,27 +188,14 @@ public class PanelFinanzas extends JPanel {
         }.execute();
     }
 
-    private void mostrar(Resumen resumen, LocalDate desde, LocalDate hasta) {
-        for (Movimiento movimiento : resumen.movimientos()) {
-            modelo.addRow(new Object[]{movimiento.fecha().format(FECHA_HORA), movimiento.tipo().toString(),
-                    movimiento.referencia(), movimiento.tercero(),
-                    movimiento.metodo() == null ? "—" : movimiento.metodo(),
-                    movimiento.monto()});
-        }
+    private void mostrar(Resumen resumen, Periodo periodo) {
+        modelo.mostrar(resumen.movimientos());
         ingresos.actualizarValor(moneda(resumen.ingresos()));
         gastos.actualizarValor(moneda(resumen.gastos()));
         reembolsos.actualizarValor(moneda(resumen.reembolsos()));
         diferencia.actualizarValor(moneda(resumen.diferencia()));
-        mensaje(desde + " a " + hasta + " · " + (resumen.movimientos().isEmpty()
+        mensaje(periodo.descripcion() + " · " + (resumen.movimientos().isEmpty()
                 ? "Sin movimientos" : resumen.movimientos().size() + " movimientos en el período"), Tema.TEXTO_SECUNDARIO);
-    }
-
-    private void limpiarResultados() {
-        modelo.setRowCount(0);
-        ingresos.actualizarValor("—");
-        gastos.actualizarValor("—");
-        reembolsos.actualizarValor("—");
-        diferencia.actualizarValor("—");
     }
 
     private void filtrar() {
@@ -230,21 +210,49 @@ public class PanelFinanzas extends JPanel {
         }
     }
 
-    private String moneda(BigDecimal monto) {
+    private static String moneda(BigDecimal monto) {
         return monto.signum() < 0 ? "-$" + monto.abs().toPlainString() : "$" + monto.toPlainString();
     }
 
     private void establecerCargando(boolean valor) {
         cargando = valor;
-        txtDesde.setEnabled(!valor);
-        txtHasta.setEnabled(!valor);
-        btnConsultar.setEnabled(!valor);
-        cmbTipo.setEnabled(!valor);
+        filtroPeriodo.habilitarControles(!valor);
     }
 
     private void mensaje(String texto, Color color) {
+        tipoMensaje = color;
         lblMensaje.setText(texto);
-        lblMensaje.setForeground(color);
-        lblMensaje.setToolTipText(texto);
+        lblMensaje.setForeground(EstiloGestionEmpleado.colorMensaje(color, oscuro));
+    }
+
+    private static final class ModeloMovimientos extends AbstractTableModel {
+        private static final String[] COLUMNAS = {
+                "Fecha", "Movimiento", "Referencia", "Cliente o Proveedor", "Método de Pago", "Monto USD"};
+        private static final Class<?>[] TIPOS = {
+                LocalDateTime.class, String.class, Integer.class, String.class, String.class, BigDecimal.class};
+        private List<Movimiento> movimientos = List.of();
+
+        void mostrar(List<Movimiento> movimientos) {
+            this.movimientos = movimientos;
+            fireTableDataChanged();
+        }
+
+        @Override public int getRowCount() { return movimientos.size(); }
+        @Override public int getColumnCount() { return COLUMNAS.length; }
+        @Override public String getColumnName(int columna) { return COLUMNAS[columna]; }
+        @Override public Class<?> getColumnClass(int columna) { return TIPOS[columna]; }
+
+        @Override public Object getValueAt(int fila, int columna) {
+            Movimiento movimiento = movimientos.get(fila);
+            return switch (columna) {
+                case 0 -> movimiento.fecha();
+                case 1 -> movimiento.tipo().toString();
+                case 2 -> movimiento.referencia();
+                case 3 -> movimiento.tercero();
+                case 4 -> movimiento.metodo() == null ? "—" : movimiento.metodo();
+                case 5 -> movimiento.monto();
+                default -> throw new IndexOutOfBoundsException(columna);
+            };
+        }
     }
 }

@@ -1,5 +1,6 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.RegistroDuplicadoException;
 import bitybyte.database.Conexion;
 import bitybyte.modelo.personas.Ciudad;
 import bitybyte.modelo.personas.Direccion;
@@ -285,7 +286,7 @@ public class PersonaDAO {
                     correo, datos.getTelefonos(), datos.getDireccion());
         } catch (SQLException e) {
             if (e.getErrorCode() == 2601 || e.getErrorCode() == 2627) {
-                throw new IllegalArgumentException("El correo ya pertenece a otra persona.", e);
+                throw new RegistroDuplicadoException("El correo ya pertenece a otra persona.", e);
             }
             throw e;
         }

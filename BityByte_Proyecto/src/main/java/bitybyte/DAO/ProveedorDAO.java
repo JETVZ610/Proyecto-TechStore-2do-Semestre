@@ -1,5 +1,6 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.RegistroDuplicadoException;
 import bitybyte.database.Conexion;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.compras.Proveedor;
@@ -79,7 +80,7 @@ public class ProveedorDAO {
                         }
                     } catch (SQLException e) {
                         if (e.getErrorCode() == 2627 || e.getErrorCode() == 2601) {
-                            throw new IllegalArgumentException("Ya existe un proveedor con ese RUC.", e);
+                            throw new RegistroDuplicadoException("Ya existe un proveedor con ese RUC.", e);
                         }
                         throw e;
                     }

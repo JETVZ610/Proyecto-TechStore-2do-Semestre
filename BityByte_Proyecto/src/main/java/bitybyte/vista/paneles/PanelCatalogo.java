@@ -135,8 +135,9 @@ public class PanelCatalogo extends JPanel {
         cmbCategoria.setFont(Tema.fuenteInter(17));
         cmbCategoria.getAccessibleContext().setAccessibleName("Filtrar por categoría");
         cmbCategoria.addItem("Todas las categorías");
-        encabezado.add(txtBuscar, "h 49px!");
-        encabezado.add(cmbCategoria, "h 49px!");
+        cmbCategoria.setPrototypeDisplayValue("Todas las categorías");
+        encabezado.add(txtBuscar, "wmin 0, h 49px!");
+        encabezado.add(cmbCategoria, "wmin 0, h 49px!");
         encabezado.add(btnActualizar, "span 2, w pref!, al right");
         paginaCatalogo.add(encabezado, BorderLayout.NORTH);
 

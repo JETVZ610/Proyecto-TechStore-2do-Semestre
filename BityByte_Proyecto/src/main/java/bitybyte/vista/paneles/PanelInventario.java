@@ -118,18 +118,19 @@ public class PanelInventario extends JPanel {
         panel.setOpaque(false);
         panel.add(EstiloGestionEmpleado.encabezado("Gestion de Inventario", btnActualizar), BorderLayout.NORTH);
         JPanel filtros = new JPanel(new MigLayout("insets 0, fillx, wrap 4, gap 10",
-                "[0:340:460,grow,fill][155!,fill][153!,fill][]"));
+                "[0:340,grow 65,fill][155:185,grow 23,fill][153,grow 12,fill][]"));
         filtros.setOpaque(false);
 
         txtBuscar.putClientProperty("JTextField.placeholderText", "Buscar por ID, nombre o marca...");
         txtBuscar.getAccessibleContext().setAccessibleName("Buscar por ID, nombre o marca");
         cmbCategoria.addItem("Todas las categorías");
+        cmbCategoria.setPrototypeDisplayValue("Todas las categorías");
         cmbCategoria.getAccessibleContext().setAccessibleName("Categoría");
         cmbEstado.getAccessibleContext().setAccessibleName("Estado");
         chkReabastecimiento.setOpaque(false);
         filtros.add(txtBuscar, "wmin 0, " + ALTO_FILTRO);
-        filtros.add(cmbCategoria, ALTO_FILTRO);
-        filtros.add(cmbEstado, ALTO_FILTRO);
+        filtros.add(cmbCategoria, "wmin 0, " + ALTO_FILTRO);
+        filtros.add(cmbEstado, "wmin 0, " + ALTO_FILTRO);
         filtros.add(chkReabastecimiento);
         panel.add(filtros, BorderLayout.CENTER);
         return panel;

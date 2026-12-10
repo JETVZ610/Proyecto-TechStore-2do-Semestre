@@ -65,6 +65,12 @@ public class SelectorFecha extends JPanel {
         this.oscuro = oscuro;
     }
 
+    @Override public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        campo.setEnabled(enabled);
+        abrir.setEnabled(enabled);
+    }
+
     public void asociarEtiqueta(JLabel etiqueta) {
         etiqueta.setLabelFor(campo);
     }

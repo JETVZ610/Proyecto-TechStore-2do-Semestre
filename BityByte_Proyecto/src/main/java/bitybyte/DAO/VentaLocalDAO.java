@@ -1,5 +1,6 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.ReglaNegocioException;
 import bitybyte.DAO.TasaIVADAO.IVA;
 import bitybyte.DAO.VentaDAO.Comprobante;
 import bitybyte.DAO.VentaDAO.Metodo;
@@ -67,7 +68,7 @@ public class VentaLocalDAO {
 
     private void verificarCliente(Connection con, int idCliente) throws SQLException {
         if (clienteDAO.buscarPorId(con, idCliente) == null) {
-            throw new IllegalStateException("El comprador debe estar registrado como cliente.");
+            throw new ReglaNegocioException("El comprador debe estar registrado como cliente.");
         }
     }
 

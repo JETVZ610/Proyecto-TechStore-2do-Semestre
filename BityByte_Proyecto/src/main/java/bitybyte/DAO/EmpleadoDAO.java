@@ -1,5 +1,8 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.OperacionNoAutorizadaException;
+import bitybyte.excepciones.RegistroDuplicadoException;
+import bitybyte.excepciones.ReglaNegocioException;
 import bitybyte.database.Conexion;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.personas.Direccion;
@@ -10,11 +13,14 @@ import bitybyte.utilidades.SeguridadContrasenas;
 import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 public class EmpleadoDAO {
 
     private final PersonaDAO personaDAO = new PersonaDAO();
     private final RolEmpleadoDAO rolDAO = new RolEmpleadoDAO();
+    private static final Pattern CODIGO_AUTOMATICO = Pattern.compile("(?i)EMP([0-9]{1,17})");
 
     private static final String SELECT_BASE = """
             SELECT ID_Persona, Cod_Empleado,
@@ -94,9 +100,17 @@ public class EmpleadoDAO {
             verificarPermiso(con, idResponsable, OperacionEmpleado.ASIGNAR_ROLES);
             Persona persona = personaDAO.buscarPorCedula(con, cedula);
             if (persona != null && buscarPorId(con, persona.getIdPersona(), false) != null) {
-                throw new IllegalArgumentException("La persona ya está registrada como empleado.");
+                throw new RegistroDuplicadoException("La persona ya está registrada como empleado.");
             }
             return persona;
+        }
+    }
+
+    public String sugerirCodigoParaAlta(int idResponsable) throws SQLException {
+        try (Connection con = Conexion.obtenerConexion()) {
+            verificarPermiso(con, idResponsable, OperacionEmpleado.GESTIONAR_EMPLEADOS);
+            verificarPermiso(con, idResponsable, OperacionEmpleado.ASIGNAR_ROLES);
+            return siguienteCodigo(con, false);
         }
     }
 
@@ -119,7 +133,6 @@ public class EmpleadoDAO {
     }
 
     public Empleado insertar(
-            String codEmpleado,
             String cedula,
             String nombres,
             String apellidos,
@@ -130,12 +143,12 @@ public class EmpleadoDAO {
             int idRol,
             int idResponsable) throws SQLException {
 
-        validarCodigo(codEmpleado);
         validarContrasena(contrasena);
         String hash = SeguridadContrasenas.generarHash(contrasena);
 
         return ejecutarTransaccion(con -> {
-
+            // Serializa el cálculo antes de tomar los bloqueos de filas de la autorización.
+            String codEmpleado = siguienteCodigo(con, true);
             Empleado responsable = verificarPermiso(
                     con,
                     idResponsable,
@@ -178,7 +191,7 @@ public class EmpleadoDAO {
                     persona = personaDAO.insertar(con, cedula, nombres, apellidos, correo, telefonos, direccion);
                 } catch (SQLException e) {
                     if (esDuplicado(e)) {
-                        throw new IllegalArgumentException("La cédula o el correo ya está registrado.", e);
+                        throw new RegistroDuplicadoException("La cédula o el correo ya está registrado.", e);
                     }
                     throw e;
                 }
@@ -189,7 +202,7 @@ public class EmpleadoDAO {
             if (buscarPorId(
                     con, persona.getIdPersona(), true) != null) {
 
-                throw new IllegalArgumentException(
+                throw new RegistroDuplicadoException(
                         "La persona ya está registrada como empleado.");
             }
 
@@ -224,13 +237,29 @@ public class EmpleadoDAO {
                 }
             } catch (SQLException e) {
                 if (esDuplicado(e)) {
-                    throw new IllegalArgumentException("El código de empleado ya está registrado.", e);
+                    throw new RegistroDuplicadoException("El código de empleado ya está registrado.", e);
                 }
                 throw e;
             }
 
             return empleado;
         });
+    }
+
+    private String siguienteCodigo(Connection con, boolean bloquear) throws SQLException {
+        String sql = "SELECT Cod_Empleado FROM EMPLEADO" + (bloquear ? " WITH (TABLOCKX, HOLDLOCK)" : "");
+        long mayor = 0;
+        try (PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                var codigo = CODIGO_AUTOMATICO.matcher(rs.getString(1).strip());
+                if (codigo.matches()) {
+                    mayor = Math.max(mayor, Long.parseLong(codigo.group(1)));
+                }
+            }
+        }
+        String siguiente = String.format(Locale.ROOT, "EMP%03d", mayor + 1);
+        validarCodigo(siguiente);
+        return siguiente;
     }
 
     public boolean asignarRol(Empleado original, int idNuevoRol, int idResponsable) throws SQLException {
@@ -298,7 +327,7 @@ public class EmpleadoDAO {
 
     private void verificarGestionDeAdministrador(Empleado responsable, Empleado objetivo) {
         if (objetivo.tieneRol("Empleado Admin") && !responsable.tieneRol("Empleado Admin")) {
-            throw new SecurityException("Solo un Empleado Admin puede modificar una cuenta administrativa.");
+            throw new OperacionNoAutorizadaException("Solo un Empleado Admin puede modificar una cuenta administrativa.");
         }
     }
 
@@ -316,7 +345,7 @@ public class EmpleadoDAO {
             ps.setInt(2, empleado.getPersona().getIdPersona());
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
-                    throw new IllegalStateException("Debe permanecer al menos un Empleado Admin activo.");
+                    throw new ReglaNegocioException("Debe permanecer al menos un Empleado Admin activo.");
                 }
             }
         }
@@ -501,7 +530,7 @@ public class EmpleadoDAO {
         if (responsable == null
                 || !responsable.puedeRealizar(operacion)) {
 
-            throw new SecurityException(
+            throw new OperacionNoAutorizadaException(
                     "El empleado no tiene autorización "
                             + "para realizar esta operación.");
         }

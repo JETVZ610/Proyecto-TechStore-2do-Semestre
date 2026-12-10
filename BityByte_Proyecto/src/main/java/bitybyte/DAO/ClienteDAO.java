@@ -1,5 +1,6 @@
 package bitybyte.DAO;
 
+import bitybyte.excepciones.RegistroDuplicadoException;
 import bitybyte.database.Conexion;
 import bitybyte.enums.OperacionEmpleado;
 import bitybyte.modelo.personas.Cliente;
@@ -135,7 +136,7 @@ public class ClienteDAO {
                     correo, datos.getTelefonos(), datos.getDireccion());
         } catch (SQLException e) {
             if (e.getErrorCode() == 2627 || e.getErrorCode() == 2601) {
-                throw new IllegalArgumentException("La cédula o el correo ya pertenece a una persona.", e);
+                throw new RegistroDuplicadoException("La cédula o el correo ya pertenece a una persona.", e);
             }
             throw e;
         }
