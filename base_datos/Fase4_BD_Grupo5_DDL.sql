@@ -1,14 +1,17 @@
-﻿-- Integrantes: José Estévez, Paco Choez, Cristian Vilca
+﻿-- Proyecto Integrador - Fase 4 - Bases de Datos
+-- Bit&Byte - Grupo 5 - Paralelo "A"
+-- Integrantes: José Estévez, Paco Choez, Cristian Vilca
 
-	--Creación de la base de datos de nuestra tienda "Bit&Byte"
-CREATE DATABASE TiendaTecnologicaByB COLLATE Modern_Spanish_CI_AS;
-Go
+	-- Creación de la base de datos.
+	-- Ejecutar cuando TiendaTecnologicaByB no exista.
 
-	--Utilizaremos la base de datos creada
+CREATE DATABASE TiendaTecnologicaByB;
+GO
+
 USE TiendaTecnologicaByB;
-Go
+GO
 
---																		CREACIÓN DE LAS TABLAS DEFINIDAS DEL MODELO LÓGICO CORREGIDO
+--														CREACIÓN DE LAS TABLAS DEL MODELO LÓGICO FINAL PARA TIENDA TECNOLÓGICA BIT&BYTE
 
 CREATE TABLE CIUDAD(
 	ID_Ciudad INT IDENTITY(1,1) NOT NULL,
@@ -52,7 +55,7 @@ CREATE TABLE CLIENTE(
 	
 	--Declaración de restricciones y claves:
 	CONSTRAINT PK_Cliente PRIMARY KEY(ID_Persona),
-	CONSTRAINT FK_Cliente_Persona FOREIGN KEY(ID_Persona) REFERENCES PERSONA(ID_PERSONA)
+	CONSTRAINT FK_Cliente_Persona FOREIGN KEY(ID_Persona) REFERENCES PERSONA(ID_Persona)
 );
 
 CREATE TABLE CLIENTE_ONLINE(
@@ -62,7 +65,7 @@ CREATE TABLE CLIENTE_ONLINE(
 
 	--Declaración de restricciones y claves:
 	CONSTRAINT PK_ClienteOnline PRIMARY KEY(ID_Persona),
-	CONSTRAINT FK_ClienteOnline_Cliente FOREIGN KEY(ID_Persona) REFERENCES CLIENTE(ID_PERSONA)
+	CONSTRAINT FK_ClienteOnline_Cliente FOREIGN KEY(ID_Persona) REFERENCES CLIENTE(ID_Persona)
 );
 
 CREATE TABLE ROL_EMPLEADO(

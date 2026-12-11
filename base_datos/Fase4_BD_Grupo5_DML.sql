@@ -1,10 +1,12 @@
-﻿-- Integrantes: José Estévez, Paco Choez, Cristian Vilca
+﻿-- Proyecto Integrador - Fase 4 - Bases de Datos
+-- Bit&Byte - Grupo 5 - Paralelo "A"
+-- Integrantes: José Estévez, Paco Choez, Cristian Vilca
 
 	--Utilizamos la base de datos creada en el DDL:
 USE TiendaTecnologicaByB;
 Go
 
---Inserción de datos de pruebas en las 25 tablas de la base de datos (datos ficticios actuales de Bit&Byte):
+--Inserción de datos de pruebas en las 25 tablas de la base de datos (datos ficticios actuales de Bit&Byte generados con apoyo de Inteligencia Artificial):
 
 SET IDENTITY_INSERT CIUDAD ON;
 INSERT INTO CIUDAD (ID_Ciudad, Nombre_Ciudad, Provincia) VALUES
@@ -1193,9 +1195,17 @@ INSERT INTO PAGO (ID_Pago, ID_Venta, ID_Metodo_Pago, Fecha_Pago, Monto, Estado_P
 	(73, 73, 3, '2026-12-09T21:39:39.8750629', 2585.20, N'Pagado', NULL);
 SET IDENTITY_INSERT PAGO OFF;
 
+-- Historial de la tarifa general del IVA de Ecuador, desde 2016.
+-- El inicio del historial (01/01/2016) es un corte del conjunto de datos.
+
 SET IDENTITY_INSERT TASA_IVA ON;
 INSERT INTO TASA_IVA (ID_IVA, Porcentaje, Fecha_Inicio, Fecha_Fin) VALUES
-	(1, 15.00, '2026-01-01', NULL);
+	(1, 15.00, '2026-01-01', NULL),
+	(2, 12.00, '2016-01-01', '2016-05-31'),
+	(3, 14.00, '2016-06-01', '2017-05-31'),
+	(4, 12.00, '2017-06-01', '2024-03-31'),
+	(5, 15.00, '2024-04-01', '2024-12-31'),
+	(6, 15.00, '2025-01-01', '2025-12-31');
 SET IDENTITY_INSERT TASA_IVA OFF;
 
 SET IDENTITY_INSERT FACTURA ON;
@@ -1692,7 +1702,14 @@ INSERT INTO COMPRA (ID_Compra, Fecha_Compra, RUC_Proveedor, ID_Persona_Empleado,
 	(28, '2026-10-28T08:52:00.0000000', '1796502807001', 18, 1),
 	(29, '2026-10-29T09:11:00.0000000', '1796502904001', 19, 1),
 	(30, '2026-10-30T09:30:00.0000000', '1796503005001', 20, 1),
-	(31, '2026-12-09T21:47:46.1638070', '1796502300001', 2, 1);
+	(31, '2026-12-09T21:47:46.1638070', '1796502300001', 2, 1),
+
+	-- Compras sinteticas que completan el historial de abastecimiento.
+	-- Se fechan antes de la venta 73 y se usan proveedores y empleados existentes.
+	(32, '2026-12-08T09:00:00', '1796501908001', 15, 1),
+	(33, '2026-12-08T11:00:00', '1796502106001', 16, 1),
+	(34, '2026-12-08T13:00:00', '1796501401001', 17, 1),
+	(35, '2026-12-08T15:00:00', '1796500618001', 18, 1);
 SET IDENTITY_INSERT COMPRA OFF;
 
 INSERT INTO DETALLE_COMPRA (ID_Compra, Nro_Linea, ID_Producto, Cantidad, Precio_Unitario_Compra) VALUES
@@ -1797,4 +1814,13 @@ INSERT INTO DETALLE_COMPRA (ID_Compra, Nro_Linea, ID_Producto, Cantidad, Precio_
 	(30, 1, 24, 10, 599.40),
 	(30, 2, 142, 17, 197.40),
 
-	(31, 1, 73, 20, 36.75);
+	(31, 1, 73, 20, 36.75),
+
+	(32, 1, 144, 25, 24.36),
+	(32, 2, 145, 20, 26.52),
+	(33, 1, 146, 18, 42.78),
+	(33, 2, 147, 11, 40.71),
+	(34, 1, 148, 8, 76.16),
+	(34, 2, 149, 16, 34.79),
+	(35, 1, 150, 22, 24.36),
+	(35, 2, 151, 30, 10.20);
