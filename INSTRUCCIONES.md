@@ -1,6 +1,6 @@
 # Bit&Byte — Instrucciones de ejecución
 
-Proyecto Integrador – Fase 3 | Grupo 5
+Proyecto Integrador – Fase 4 | Grupo 5
 
 ## 1. Requisitos
 
@@ -22,8 +22,8 @@ Si el servidor ya está configurado de esta manera, continuar con el siguiente a
 
 En SSMS, abrir y ejecutar completamente los siguientes archivos de la carpeta `base_datos`, en este orden:
 
-1. `Fase3_BD_Grupo5_DDL.sql`: crea la base de datos `TiendaTecnologicaByB` y sus tablas.
-2. `Fase3_BD_Grupo5_DML.sql`: carga los datos de prueba.
+1. `Fase4_BD_Grupo5_DDL.sql`: crea la base de datos `TiendaTecnologicaByB` y sus tablas.
+2. `Fase4_BD_Grupo5_DML.sql`: carga los datos de prueba.
 
 Ejecutar cada script con **F5** y verificar que no existan errores. No es necesario ejecutar un script de consultas. Si la base ya está creada y poblada, no volver a ejecutar los scripts sobre ella.
 
@@ -51,11 +51,6 @@ La aplicación se conecta a `localhost:1433` mediante el usuario `tiendatech`. E
 
 No es necesario modificar `Conexion.java` ni instalar manualmente el controlador JDBC.
 
-## 6. Credenciales de prueba
+## 6. Comprobar el inicio de sesión
 
-| Vista | Tipo de acceso | Cédula | Contraseña |
-| --- | --- | --- | --- |
-| Cliente online | Cliente online | `1711111111` | `sofia2026` |
-| Administrador | Empleado | `1804567890` | `daniela123` |
-
-Iniciar sesión como cliente online para verificar el catálogo y el carrito. Cerrar sesión e ingresar como administrador para comprobar el resumen de inventario, la consulta de productos y el registro de productos ofrecidos con sus proveedores.
+Selecciona Cliente o Empleado e ingresa el correo electrónico y la contraseña de una cuenta de prueba del perfil correspondiente. Si necesitas probar la vista de Cliente, puedes crear una cuenta desde «Crear cuenta» en la ventana de inicio de sesión.

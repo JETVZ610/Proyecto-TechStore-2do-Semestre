@@ -6,6 +6,7 @@ import bitybyte.modelo.personas.ClienteOnline;
 import bitybyte.modelo.personas.Empleado;
 import bitybyte.sesion.Sesion;
 import bitybyte.sesion.Sesion.TipoAcceso;
+import bitybyte.utilidades.CargadorImagenes;
 import bitybyte.utilidades.Tema;
 import bitybyte.vista.componentes.PanelMarcaAcceso;
 import bitybyte.vista.componentes.BotonVisual;
@@ -165,8 +166,20 @@ public class VentanaLogin extends JFrame {
         JScrollPane desplazamiento = new JScrollPane(panel);
         desplazamiento.setBorder(BorderFactory.createEmptyBorder());
         desplazamiento.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        JLayeredPane capas = new JLayeredPane();
+        capas.setLayout(new MigLayout("insets 0, gap 0, fill"));
+        capas.add(desplazamiento, "grow, push");
+
+        JLabel selloEco = new JLabel();
+        selloEco.getAccessibleContext().setAccessibleName("Eco Friendly");
+        selloEco.setBorder(BorderFactory.createEmptyBorder(0, 0, 12, 20));
+        capas.setLayer(selloEco, JLayeredPane.PALETTE_LAYER);
+        capas.add(selloEco, "pos 1.0al 1.0al");
+        CargadorImagenes.cargarEnSegundoPlano(
+                () -> CargadorImagenes.cargarMarca("eco-friendly.png", 64, 60), selloEco::setIcon);
+
         JPanel contenedor = new JPanel(new BorderLayout());
-        contenedor.add(desplazamiento);
+        contenedor.add(capas);
         return contenedor;
     }
 

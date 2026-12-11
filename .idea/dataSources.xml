@@ -1,11 +1,14 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <project version="4">
   <component name="DataSourceManagerImpl" format="xml" multifile-model="true">
-    <data-source source="LOCAL" name="Microsoft SQL Server" uuid="f78fd2c8-e29f-4d8a-b71b-ec042d1a6197">
+    <data-source source="LOCAL" name="CONEXIÓNTIENDASQLSERVER" uuid="1d62b5a2-2f20-4d28-8116-cd55bf549e3a">
       <driver-ref>sqlserver.ms</driver-ref>
       <synchronize>true</synchronize>
       <jdbc-driver>com.microsoft.sqlserver.jdbc.SQLServerDriver</jdbc-driver>
-      <jdbc-url>jdbc:sqlserver://localhost\localhost\SQLEXPRESS:1433;database=TiendaTecnologicaByB</jdbc-url>
+      <jdbc-url>jdbc:sqlserver://localhost\SQLEXPRESS\SQLEXPRESS:1433;database=TiendaTecnologicaByB</jdbc-url>
+      <jdbc-additional-properties>
+        <property name="com.intellij.clouds.kubernetes.db.enabled" value="false" />
+      </jdbc-additional-properties>
       <working-dir>$ProjectFileDir$</working-dir>
     </data-source>
   </component>

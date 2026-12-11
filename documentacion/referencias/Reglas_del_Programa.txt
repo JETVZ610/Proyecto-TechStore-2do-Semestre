@@ -1,0 +1,540 @@
+Reglas del negocio:
+Personas, clientes, clientes online y empleados
+1. Cada persona registrada en el sistema se representa mediante una Persona,
+identificada internamente por un id_persona único. La cédula constituye una clave
+candidata y debe ser única para cada Persona, mientras que id_persona se utiliza como
+clave primaria para mantener identificadores internos compactos, estables y uniformes
+en las relaciones de la base de datos.
+2. Persona funciona como supertipo de Cliente y Empleado mediante una
+especialización total y solapada. Toda Persona registrada debe corresponder al menos a
+uno de estos tipos y puede pertenecer simultáneamente a ambos cuando una misma
+persona sea cliente de la tienda y empleado.
+3. Cliente representa a una Persona registrada como cliente de la tienda,
+independientemente de que posea o no acceso para realizar compras en línea. Por tanto,
+un Cliente puede existir únicamente para realizar compras presenciales sin necesidad de
+disponer de contraseña, Carrito o cuenta online.
+4. Para registrar una venta presencial, el sistema debe buscar primero a la Persona
+mediante su cédula. Si no existe, se crea una nueva Persona junto con su registro
+Cliente. Si la Persona ya existe pero únicamente se encuentra registrada como
+Empleado, se crea solamente el subtipo Cliente y se reutilizan sus datos personales
+existentes. Si ya es Cliente, no se crea ningún registro duplicado.
+5. ClienteOnline es un subtipo opcional de Cliente que representa la habilitación de
+funciones de compra en línea. La especialización Cliente–ClienteOnline es parcial,
+debido a que un Cliente puede realizar compras exclusivamente presenciales sin
+disponer de acceso online.
+6. Cuando una Persona que todavía no existe en el sistema crea una cuenta para comprar
+en línea, se registran Persona, Cliente y ClienteOnline. Cuando la cédula ya corresponde
+a una Persona existente, el sistema reutiliza su información y crea únicamente los
+subtipos que todavía no posea. Si ya existe como Cliente presencial, solo se habilita
+ClienteOnline; si existe únicamente como Empleado, se incorporan Cliente y
+ClienteOnline.
+7. Antes de habilitar ClienteOnline para una Persona ya registrada, la cédula y el correo
+electrónico proporcionados deben coincidir con los datos existentes. Las contraseñas no
+se almacenan en Persona ni en Cliente: ClienteOnline conserva la contraseña
+correspondiente al acceso de cliente y Empleado conserva de manera independiente la
+contraseña utilizada para sus funciones internas. Si una Persona posee ambos tipos de
+acceso, las credenciales se validan según el módulo al que intenta ingresar.
+8. Las cuentas Empleado solo pueden ser creadas mediante funciones internas
+habilitadas. Si la cédula ingresada corresponde a una Persona existente como Cliente,
+sus datos personales se reutilizan y únicamente se crea el subtipo Empleado; si la
+Persona no existe, se crean Persona y Empleado.
+9. El primer Empleado con rol Empleado Admin se crea durante la configuración inicial
+del sistema. Posteriormente, los empleados autorizados pueden registrar nuevos
+Empleados de acuerdo con las restricciones establecidas para la asignación de roles.
+10. Cada Empleado posee un cod_empleado único y exactamente un RolEmpleado. Un
+mismo RolEmpleado puede asignarse a cero o varios Empleados.
+11. Los roles disponibles son Ventas y Pedidos, Inventario y Compras, Personal,
+Finanzas y Empleado Admin. Un Empleado con rol Personal puede asignar los cuatro
+primeros roles, pero no puede otorgarse a sí mismo ni asignar a otros el rol Empleado
+Admin. Este último solo puede ser asignado por otro Empleado Admin, quien además
+posee acceso a todas las funciones internas disponibles para los demás roles.
+Datos y dirección de la Persona
+12. Cada Persona registra id_persona, cédula, nombres, apellidos, correo electrónico,
+uno o varios teléfonos y una dirección principal. Estos datos se almacenan una sola vez
+y son compartidos por sus roles Cliente y Empleado cuando corresponda.
+13. La cédula y el correo electrónico deben ser únicos para cada Persona. La cédula se
+conserva como clave candidata y como dato principal de búsqueda de una persona,
+mientras que id_persona se utiliza como clave primaria y como referencia interna en las
+relaciones del sistema.
+14. El teléfono de una Persona es multivaluado, por lo que una misma Persona puede
+registrar uno o varios números telefónicos.
+15. El nombre completo de la Persona es un atributo compuesto formado por nombres y
+apellidos.
+16. La dirección principal de una Persona se compone de una ciudad, calle principal,
+calle secundaria y referencia. La provincia correspondiente no se almacena directamente
+en Persona, debido a que se determina a partir de la ciudad asociada.
+16.1. Cada Ciudad se identifica mediante un id_ciudad único y registra su nombre y la
+provincia a la que pertenece. Una misma Ciudad puede estar asociada a cero o varias
+Personas, mientras que cada Persona mantiene exactamente una Ciudad como parte de
+su dirección principal.
+16.2. La combinación del nombre de la Ciudad y su Provincia debe ser única dentro del
+catálogo de ciudades, evitando registros territoriales duplicados.
+17. Cada Persona mantiene una única dirección principal, formada por la Ciudad
+asociada, calle principal, calle secundaria y referencia, la cual puede actualizarse
+posteriormente. Cuando la Persona es simultáneamente Cliente y Empleado, la
+modificación actualiza el dato común sin crear copias independientes para cada rol.
+Carrito de compras
+18. Cada ClienteOnline dispone de exactamente un Carrito persistente, creado al
+habilitarse su acceso para compras en línea. El contenido del Carrito se conserva aunque
+el ClienteOnline cierre sesión o abandone temporalmente la aplicación.
+19. El Carrito se utiliza exclusivamente para preparar compras en línea. Las ventas
+realizadas presencialmente en el local no requieren Carrito y se registran directamente
+mediante el proceso de VentaLocal.
+20. Un Carrito puede encontrarse vacío o contener múltiples líneas de DetalleCarrito.
+DetalleCarrito es una entidad débil identificada dentro de su Carrito mediante nroLinea
+como clave parcial.
+21. Cada línea de DetalleCarrito corresponde obligatoriamente a un único Producto y
+registra la cantidad seleccionada.
+22. El subtotalLinea de DetalleCarrito es un atributo derivado calculado mediante:
+cantidad × precioVenta actual del Producto
+Por tanto, no se almacena como un valor independiente.
+
+
+23. El subtotalCarrito es un atributo derivado obtenido mediante la suma de los
+subtotales de todas las líneas del Carrito y tampoco se almacena de forma
+independiente.
+24. Un mismo Producto solamente puede aparecer una vez dentro de un mismo Carrito.
+Si el ClienteOnline vuelve a agregarlo, se modifica la cantidad de la línea existente en
+lugar de crear una nueva.
+25. Agregar un Producto al Carrito no reserva unidades de stock ni congela su precio de
+venta. El Carrito representa únicamente una selección temporal de Productos antes de
+confirmar una compra en línea.
+26. Mientras la compra no haya sido confirmada, el ClienteOnline puede agregar
+Productos al Carrito, retirarlos o modificar las cantidades seleccionadas.
+27. Antes de completar una compra en línea, el sistema debe verificar nuevamente que
+cada Producto continúe en estado Activo, que exista stock suficiente para la cantidad
+solicitada y cuál es su precio de venta vigente. Si alguna de estas condiciones no se
+cumple, la compra no podrá confirmarse hasta que el contenido del Carrito sea
+corregido.
+Ventas, pedidos y ventas presenciales
+28. Toda operación de venta confirmada por la tienda se representa mediante una Venta,
+identificada por un id_venta único y con su correspondiente fecha de realización. Venta
+funciona como supertipo de Pedido y VentaLocal mediante una especialización total y
+disjunta, por lo que toda Venta corresponde exactamente a una de estas dos
+modalidades.
+29. Pedido representa exclusivamente una venta realizada en línea. Todo Pedido debe
+ser efectuado por exactamente un ClienteOnline, mientras que un ClienteOnline puede
+no haber realizado Pedidos o realizar varios a lo largo del tiempo.
+30. Para completar un Pedido, el ClienteOnline debe confirmar el contenido de su
+Carrito, seleccionar una dirección de envío y realizar correctamente el Pago. Mientras
+estos pasos no se completen satisfactoriamente, la Venta y el Pedido no se registran
+como una operación confirmada.
+31. En un Pedido, el ClienteOnline puede utilizar la dirección principal almacenada en
+Persona o ingresar una dirección diferente exclusivamente para esa operación. La
+dirección alternativa no modifica automáticamente la dirección principal de la Persona.
+32. La dirección definitiva de entrega se almacena en Pedido como información
+histórica independiente de la dirección principal de Persona, mediante la Ciudad
+seleccionada, calle principal, calle secundaria y referencia. La provincia correspondiente
+se determina a partir de la Ciudad asociada. De este modo, futuras modificaciones de la
+dirección principal de la Persona no alteran los Pedidos ya registrados.
+33. VentaLocal representa una venta realizada presencialmente en el establecimiento.
+Toda VentaLocal debe estar asociada a exactamente un Cliente registrado y debe ser
+registrada por exactamente un Empleado autorizado, mientras que un Cliente o
+Empleado puede participar en cero o múltiples VentasLocal.
+34. Antes de registrar una VentaLocal, el Empleado debe buscar al comprador mediante
+su cédula. Si la Persona no existe, se registran Persona y Cliente con sus datos
+correspondientes. Si la Persona existe pero todavía no es Cliente, se crea únicamente el
+subtipo Cliente. Si ya se encuentra registrada como Cliente, se reutiliza el registro
+existente sin solicitar nuevamente todos sus datos.
+35. La VentaLocal no utiliza Carrito, dirección de envío ni estados de procesamiento
+como Empaquetándose, En camino o Entregado. Los Productos y cantidades se
+seleccionan directamente durante el registro de la venta presencial.
+36. Toda Venta confirmada, ya sea Pedido o VentaLocal, debe contener una o varias
+líneas de DetalleVenta. DetalleVenta es una entidad débil identificada dentro de su
+Venta mediante nroLinea como clave parcial.
+37. Cada DetalleVenta corresponde obligatoriamente a un único Producto y registra la
+cantidad adquirida y el precioUnitarioVenta aplicado en el momento de la operación. Un
+mismo Producto solo puede aparecer una vez dentro de una misma Venta; si se
+incrementa la cantidad, se modifica la línea existente.
+38. El precioUnitarioVenta almacenado en DetalleVenta constituye un valor histórico.
+Por esta razón, futuros cambios en Producto.precioVenta no modifican el valor de
+Ventas realizadas anteriormente.
+39. El subtotalLinea de DetalleVenta es un atributo derivado calculado mediante:
+
+
+cantidad × precioUnitarioVenta
+
+
+Por tanto, no se almacena como un valor independiente.
+40. En un Pedido, al confirmarse correctamente la operación, la información del Carrito
+se transfiere a los correspondientes DetalleVenta y el Carrito queda vacío para futuras
+compras. En una VentaLocal, los DetalleVenta se generan directamente a partir de los
+Productos y cantidades seleccionados por el Empleado durante el registro.
+41. Al confirmarse y pagarse cualquier Venta, las unidades adquiridas se descuentan del
+stock de los Productos correspondientes. El sistema debe verificar previamente que cada
+Producto se encuentre Activo y que exista stock suficiente para completar la operación.
+Estado y cancelación de pedidos
+42. Los estados de procesamiento se aplican exclusivamente a Pedido, debido a que
+representan el avance de una venta realizada en línea. Todo Pedido puede encontrarse en
+uno de los estados: Empaquetándose, En camino, Entregado o Cancelado.
+43. El estado inicial de todo Pedido confirmado es Empaquetándose.
+44. La secuencia normal de procesamiento de un Pedido es:
+
+
+Empaquetándose → En camino → Entregado
+
+
+El estado Cancelado representa una terminación anticipada permitida únicamente bajo
+las condiciones establecidas.
+45. Los cambios de estado desde Empaquetándose hacia En camino y posteriormente
+hacia Entregado pueden ser realizados por un Empleado con rol Ventas y Pedidos o
+Empleado Admin.
+46. El ClienteOnline puede cancelar directamente uno de sus Pedidos únicamente
+mientras se encuentre en estado Empaquetándose y después de confirmar la operación
+de cancelación.
+47. Una vez que el Pedido se encuentre en estado En camino o Entregado, ya no puede
+ser cancelado por el ClienteOnline.
+48. Cuando un Pedido es cancelado, su estado cambia a Cancelado, las unidades
+correspondientes a sus DetalleVenta regresan al stock de los Productos y el Pago
+asociado a la Venta cambia a estado Reembolsado.
+49. Los Pedidos cancelados, sus DetalleVenta, su Pago y su Factura no se eliminan de la
+base de datos, ya que forman parte del historial de operaciones del Cliente y permiten
+conservar la trazabilidad de la venta realizada.
+50. Un Pedido en estado Entregado se considera finalizado y no puede regresar a
+estados anteriores.
+51. No se almacena un historial individual de cada cambio de estado ni qué Empleado
+realizó cada transición. Únicamente se conserva el estado actual del Pedido. Las
+VentasLocal no utilizan estos estados y, dentro del alcance actual del proyecto, no se
+contempla un proceso específico de cancelación o devolución para ventas presenciales.
+Pago y métodos de pago
+52. Cada Venta confirmada posee exactamente un Pago y cada Pago corresponde
+exactamente a una Venta. Esta relación se aplica tanto a Pedido como a VentaLocal.
+53. Cada Pago registra id_pago, fecha de pago, monto, estado y, cuando corresponda,
+fecha de reembolso.
+54. El estado del Pago puede ser Pagado o Reembolsado.
+55. fechaReembolso es opcional y únicamente se registra cuando el Pago asociado a un
+Pedido cambia al estado Reembolsado como consecuencia de una cancelación
+permitida.
+56. El monto del Pago representa el valor efectivamente cobrado en la Venta y se
+conserva como información propia de la transacción. Al momento de confirmar la
+Venta, dicho monto debe coincidir con el total calculado de la operación. Una vez
+registrada, esta información se mantiene como dato histórico independientemente de
+modificaciones posteriores asociadas al estado del Pedido o del Pago.
+57. Cada Pago utiliza exactamente un MetodoPago, mientras que un mismo
+MetodoPago puede no haber sido utilizado todavía o aparecer posteriormente en
+múltiples Pagos.
+58. MetodoPago representa las opciones generales ofrecidas por la tienda, como tarjeta,
+transferencia u otros métodos definidos para el sistema. No se almacenan números de
+tarjeta, credenciales bancarias ni otra información financiera sensible.
+59. Los MetodoPago disponibles son compartidos por las ventas en línea y las ventas
+presenciales. El método utilizado se selecciona al momento de confirmar la Venta y
+queda asociado históricamente al Pago correspondiente.
+Facturación e IVA
+60. Cada Venta confirmada genera exactamente una Factura y cada Factura corresponde
+exactamente a una Venta. Esta relación se aplica tanto a Pedido como a VentaLocal.
+61. Cada Factura posee un id_factura único y registra su fecha de emisión.
+62. La Factura permanece almacenada aunque posteriormente un Pedido asociado sea
+cancelado, con el propósito de conservar el historial de la operación realizada.
+63. Los Productos, cantidades y precios históricos de cada Venta se conservan mediante
+DetalleVenta, por lo que no se crea una entidad independiente DetalleFactura.
+64. El subtotal de la Factura es un atributo derivado obtenido mediante la suma de los
+subtotales de los DetalleVenta asociados a la Venta correspondiente.
+65. El valorIVA de la Factura es un atributo derivado calculado utilizando su subtotal y
+la TasaIVA asociada a la Factura.
+66. El total de la Factura es un atributo derivado calculado mediante:
+
+
+subtotal + valorIVA
+Por tanto, subtotal, valorIVA y total no se almacenan como datos independientes cuando
+pueden obtenerse a partir de la información histórica conservada.
+67. El sistema mantiene un historial de tasas mediante la entidad TasaIVA, con el fin de
+conservar el porcentaje utilizado en las operaciones realizadas en distintos períodos.
+68. Cada TasaIVA posee un identificador único, porcentaje, fecha de inicio y una fecha
+de fin opcional.
+69. Solo una TasaIVA puede encontrarse vigente para una fecha determinada.
+70. Un Empleado con rol Finanzas o Empleado Admin puede establecer una nueva
+TasaIVA de acuerdo con las funciones autorizadas del sistema.
+71. Cuando cambia la tasa de IVA, el registro anterior no se elimina ni se reemplaza. Se
+establece el final de su período de vigencia y se registra una nueva TasaIVA.
+72. Cada Factura utiliza exactamente la TasaIVA vigente cuando fue generada. Esta
+relación permite conservar históricamente el porcentaje aplicado y evita que cambios
+futuros de la tasa modifiquen Ventas anteriores.
+73. El costo de envío correspondiente a los Pedidos se considera incluido dentro del
+valor de la operación y no se maneja como un valor adicional independiente. Las
+VentasLocal no contemplan costo de envío.
+Historial y repetición de compras
+74. El sistema conserva el historial completo de Ventas asociado a cada Cliente,
+incluyendo Pedidos y VentasLocal. Un ClienteOnline puede consultar directamente su
+propio historial, mientras que los empleados autorizados pueden consultar el historial de
+un Cliente cuando sea necesario para las funciones internas de la tienda.
+75. Un ClienteOnline puede utilizar uno de sus Pedidos anteriores como referencia para
+volver a colocar en su Carrito los Productos que formaron parte de dicha operación.
+76. Repetir una compra no conserva automáticamente las condiciones de la operación
+anterior. El sistema debe comprobar nuevamente el estado actual de cada Producto, el
+stock disponible, las cantidades solicitadas y el precio de venta vigente antes de permitir
+una nueva compra.
+77. Si un Producto perteneciente a una Venta histórica se encuentra en estado
+Descontinuado, no puede incorporarse nuevamente a una nueva compra mediante la
+función de repetición. La información del Producto y de la Venta original permanece
+almacenada para fines históricos.
+Productos, categorías y marcas
+78. Cada Producto se identifica mediante un id_producto único, utilizado como clave
+primaria para distinguirlo independientemente de su nombre, Marca o Categoria.
+79. Cada Producto pertenece obligatoriamente a exactamente una Categoria, mientras
+que una Categoria puede existir sin Productos asociados o clasificar posteriormente cero
+o muchos Productos.
+80. Categoria incorpora un atributo activo que permite determinar si puede utilizarse
+para clasificar nuevos Productos. Una Categoria inactiva permanece almacenada para
+conservar las relaciones históricas con Productos ya registrados.
+81. Cada Producto pertenece obligatoriamente a exactamente una Marca, mientras que
+una Marca puede existir sin Productos asociados o corresponder posteriormente a cero o
+muchos Productos.
+82. Marca incorpora un atributo activo que permite determinar si puede asignarse a
+nuevos Productos. Una Marca inactiva permanece almacenada para conservar la
+información histórica de los Productos asociados.
+83. Cada Producto representa directamente un artículo concreto que puede ser
+comercializado por la tienda. El Producto almacena nombre, descripción técnica,
+referencia de imagen, precio de venta, stock actual, stock mínimo y estado.
+84. La imagen del Producto se almacena mediante una referencia apropiada para la
+aplicación, como la ruta o ubicación del recurso, y no como información binaria
+incorporada directamente al modelo conceptual.
+85. El estado del Producto puede ser únicamente Pendiente, Activo o Descontinuado.
+Producto utiliza este mecanismo de estados y no incorpora un atributo activo
+independiente.
+86. Un Producto Pendiente existe en el sistema y debe encontrarse asociado al menos a
+un Proveedor mediante la relación Suministra, pero todavía no se encuentra disponible
+para nuevas Ventas.
+87. Mientras un Producto permanezca Pendiente, su precio de venta definitivo y su
+stock mínimo pueden encontrarse sin definir. Su stock inicial es igual a cero.
+88. Un Producto Activo forma parte del catálogo comercial de la tienda y puede
+incluirse tanto en Pedidos como en VentasLocal siempre que exista stock suficiente para
+la cantidad solicitada.
+89. Un Producto Activo puede tener temporalmente stock igual a cero. En este caso
+permanece registrado y puede mostrarse como agotado, pero no puede incorporarse a
+una nueva Venta hasta disponer nuevamente de existencias.
+90. Un Producto Descontinuado deja de estar disponible para nuevas Ventas y para
+nuevas operaciones de abastecimiento destinadas a continuar su comercialización, pero
+permanece almacenado para conservar la integridad de las Ventas, Compras y demás
+registros históricos en los que haya participado.
+91. Los Productos que han formado parte del negocio no se eliminan físicamente
+durante el funcionamiento habitual del sistema. Cuando dejan de comercializarse, su
+estado cambia a Descontinuado, preservando sus relaciones con operaciones históricas.
+Proveedores y productos suministrados
+92. Cada Proveedor se identifica mediante su RUC y registra razón social, correo
+electrónico, dirección, uno o varios teléfonos de contacto y un atributo activo que
+determina si puede utilizarse en nuevas operaciones.
+93. El teléfono de Proveedor es un atributo multivaluado, por lo que un mismo
+Proveedor puede registrar uno o varios números de contacto.
+94. Un Proveedor puede registrarse aunque todavía no tenga Productos asociados. Si
+posteriormente se desactiva, permanece almacenado para conservar las Compras y
+relaciones históricas en las que haya participado.
+95. Un Proveedor puede ofrecer cero o muchos Productos y un Producto registrado
+dentro de la oferta de proveedores debe estar asociado al menos a un Proveedor. Un
+mismo Producto puede ser ofrecido por uno o varios Proveedores.
+96. La relación Suministra representa qué Productos puede proporcionar cada
+Proveedor. Además, conserva el precioCompraOfrecido vigente correspondiente a cada
+combinación específica Proveedor–Producto.
+97. Cada Proveedor puede ofrecer un precio diferente para un mismo Producto. El
+precioCompraOfrecido representa el valor vigente que la tienda utiliza como referencia
+al preparar nuevas Compras a dicho Proveedor.
+98. El precioCompraOfrecido puede actualizarse cuando cambien las condiciones del
+Proveedor. La actualización únicamente afecta las Compras futuras y no modifica los
+precios históricos de Compras ya confirmadas.
+99. La relación Suministra no almacena una fecha de asociación ni mantiene un stock
+propio del Proveedor. Para efectos del proyecto, se asume que el Proveedor puede
+suministrar las cantidades solicitadas cuando se registra una Compra.
+100. Si un Proveedor comienza a ofrecer un Producto que ya se encuentra registrado, no
+se crea un nuevo Producto. Se registra una nueva asociación Suministra entre el
+Proveedor y el Producto existente, junto con el precioCompraOfrecido vigente
+correspondiente.
+Incorporación de Productos y control de stock
+101. Un Empleado con rol Inventario y Compras o Empleado Admin puede registrar un
+nuevo Producto ofrecido por uno o varios Proveedores. Para ello, se deben registrar
+como mínimo su nombre, Marca, Categoria, descripción técnica, referencia de imagen y
+al menos una asociación Suministra con un Proveedor y su respectivo
+precioCompraOfrecido vigente.
+102. Todo Producto registrado como parte de la oferta de uno o varios Proveedores,
+pero que todavía no haya sido incorporado al catálogo mediante una Compra de
+abastecimiento, se mantiene en estado Pendiente y con stock igual a cero.
+103. Mientras un Producto permanezca Pendiente, su precio de venta y su stock mínimo
+pueden encontrarse sin definir. Sin embargo, ambos valores deben establecerse
+obligatoriamente antes de confirmar la primera Compra que incorporará el Producto al
+catálogo de la tienda.
+104. Para incorporar un Producto Pendiente al catálogo, un Empleado con rol Inventario
+y Compras o Empleado Admin debe realizar su primera Compra a uno de los
+Proveedores que lo ofrece. Al confirmarse la Compra, las unidades adquiridas aumentan
+el stock y el Producto cambia de Pendiente a Activo.
+104.1. Un Producto que no se encuentre registrado dentro de la oferta de ningún
+Proveedor no puede incorporarse directamente al catálogo ni incluirse en una Compra.
+Primero debe registrarse y asociarse al menos a un Proveedor mediante Suministra.
+104.2. Al registrar un nuevo Producto ofrecido, deben definirse su nombre, Marca,
+Categoria, descripción técnica, referencia de imagen y al menos un Proveedor junto con
+el precioCompraOfrecido correspondiente. Una vez registrado, permanece Pendiente
+hasta que se confirme su primera Compra.
+105. El precio de venta es establecido por la tienda y es independiente del
+precioCompraOfrecido del Proveedor y del precioUnitarioCompra histórico almacenado
+en DetalleCompra.
+106. Cada Producto mantiene un stock actual y un stock mínimo. Estos valores se
+almacenan directamente en Producto porque cada registro representa el artículo
+concreto que la tienda comercializa.
+107. La necesidad de reabastecimiento se determina mediante la condición:
+
+
+stock <= stockMinimo
+
+
+Este resultado es calculado y no se almacena como un atributo independiente.
+108. El stock no se modifica directamente mediante cantidades arbitrarias durante el
+funcionamiento normal del sistema. Sus cambios deben producirse como consecuencia
+de operaciones registradas.
+109. El stock aumenta cuando se confirma una Compra de abastecimiento a un
+Proveedor, de acuerdo con las cantidades registradas en sus DetalleCompra.
+110. El stock disminuye cuando se confirma y paga una Venta, independientemente de
+que corresponda a un Pedido realizado en línea o a una VentaLocal.
+111. Cuando un Pedido previamente confirmado es cancelado de acuerdo con las reglas
+establecidas, las cantidades correspondientes a sus DetalleVenta regresan al stock. Las
+VentasLocal no generan este movimiento inverso, debido a que las devoluciones
+presenciales no forman parte del alcance actual del proyecto.
+Compras a proveedores
+112. Las Compras utilizadas para abastecer la tienda pueden ser registradas y
+confirmadas por un Empleado con rol Inventario y Compras o Empleado Admin.
+113. Una Compra se almacena definitivamente cuando el Empleado confirma la
+operación. Dentro del alcance actual del proyecto no se manejan estados intermedios de
+Compra como Pendiente, Enviada o Recibida.
+114. Cada Compra es registrada por exactamente un Empleado autorizado. El Empleado
+responsable se obtiene automáticamente a partir de la sesión iniciada y no puede
+seleccionarse ni modificarse manualmente durante el registro de la Compra.
+115. Cada Compra corresponde a exactamente un Proveedor activo, mientras que un
+Proveedor puede existir sin Compras registradas o participar posteriormente en
+múltiples Compras.
+116. Cada Compra debe contener una o varias líneas de DetalleCompra.
+117. DetalleCompra es una entidad débil identificada dentro de su Compra mediante
+nroLinea como clave parcial.
+118. Cada DetalleCompra corresponde obligatoriamente a un único Producto ofrecido
+por el Proveedor de la Compra y registra la cantidad adquirida y el
+precioUnitarioCompra aplicado en la operación. Un mismo Producto solo puede
+aparecer una vez dentro de una misma Compra.
+119. Al agregar un Producto a una Compra, el sistema obtiene automáticamente el
+precioCompraOfrecido vigente almacenado en la relación Suministra entre el Producto
+y el Proveedor seleccionado. El Empleado únicamente indica la cantidad que desea
+adquirir.
+120. Al confirmarse la Compra, el precioCompraOfrecido vigente se copia en
+DetalleCompra como precioUnitarioCompra y se conserva como un valor histórico. Por
+esta razón, cambios posteriores en el precio ofrecido por el Proveedor no modifican
+Compras previamente registradas.
+121. El subtotalLinea de DetalleCompra es un atributo derivado calculado mediante:
+
+
+cantidad × precioUnitarioCompra
+
+
+Por tanto, no se almacena como un valor independiente.
+122. Todo Producto incluido en una Compra debe encontrarse previamente asociado
+mediante Suministra al Proveedor correspondiente. Un Producto Descontinuado no
+puede incorporarse a nuevas Compras de abastecimiento.
+123. Cada Compra utiliza exactamente una TasaIVA correspondiente a la tasa vigente
+cuando se confirma la operación. La tasa utilizada se conserva históricamente para
+evitar que cambios posteriores alteren Compras anteriores.
+124. El subtotal de la Compra se obtiene mediante la suma de los subtotales de sus
+DetalleCompra. El valorIVA se calcula aplicando la TasaIVA correspondiente sobre
+dicho subtotal.
+125. El total de la Compra es un atributo derivado calculado mediante:
+
+
+subtotal + valorIVA
+
+
+Por tanto, subtotal, valorIVA y total no se almacenan como valores independientes
+cuando pueden obtenerse a partir de DetalleCompra y TasaIVA.
+
+
+
+
+Funciones de los roles de Empleado
+126. El Empleado con rol Ventas y Pedidos gestiona el procesamiento de los Pedidos
+realizados en línea y registra las VentasLocal efectuadas presencialmente. Durante una
+VentaLocal puede buscar al Cliente mediante su cédula y, cuando corresponda, registrar
+una nueva Persona o incorporar el subtipo Cliente de acuerdo con las reglas
+establecidas.
+127. El Empleado con rol Ventas y Pedidos puede actualizar los estados permitidos de
+los Pedidos y consultar información comercial relacionada con Ventas, Pedidos,
+VentasLocal, productos vendidos, cancelaciones, Facturas y métodos de pago utilizados.
+128. El Empleado con rol Inventario y Compras gestiona Productos, Categorias,
+Marcas, Proveedores, asociaciones Suministra, precioCompraOfrecido, Compras de
+abastecimiento y stock mínimo. No modifica arbitrariamente el stock, debido a que este
+cambia como consecuencia de Compras, Ventas y cancelaciones de Pedidos.
+129. El Empleado con rol Personal gestiona los registros Empleado y la asignación de
+RolEmpleado. Cuando la Persona que será registrada como Empleado ya existe como
+Cliente, sus datos personales se reutilizan y únicamente se incorpora el subtipo
+Empleado, evitando crear registros duplicados.
+130. El Empleado con rol Finanzas puede consultar ingresos procedentes de las Ventas,
+gastos correspondientes a Compras de abastecimiento, Pagos reembolsados y demás
+resultados financieros, además de establecer nuevas TasaIVA conforme a las reglas
+definidas.
+131. El Empleado con rol Finanzas puede consultar proyecciones, estadísticas o
+estimaciones financieras calculadas a partir de los datos históricos del sistema. Estos
+resultados no se almacenan como entidades independientes cuando pueden obtenerse
+mediante consultas.
+132. El Empleado Admin posee acceso a todas las funciones internas correspondientes a
+los demás roles y puede realizar las operaciones administrativas permitidas por las
+reglas del sistema.
+Reportes y estadísticas
+133. Los reportes, estadísticas y resultados derivados no se almacenan como entidades
+independientes cuando pueden obtenerse mediante consultas sobre los datos existentes
+del sistema.
+134. El sistema puede obtener información como ventas del día, ventas mensuales,
+ventas por modalidad, productos más vendidos, productos con stock bajo, Compras y
+gastos en Proveedores, ingresos, Pagos reembolsados y métodos de pago más utilizados.
+135. También pueden generarse reportes de Productos por Categoria o Marca, Pedidos
+según su estado, VentasLocal registradas por período, historial completo de compras de
+un Cliente y Productos suministrados por cada Proveedor.
+136. SQL se utiliza para relacionar, filtrar, agrupar y calcular los datos necesarios para
+los reportes, mientras que la aplicación Java solicita y presenta los resultados al
+Empleado o Cliente autorizado según corresponda. Los reportes de ventas deben
+considerar conjuntamente los datos de Pedido y VentaLocal cuando se requiera analizar
+el comportamiento general de las Ventas.
+Desactivación y conservación de registros
+137. Persona no incorpora un atributo activo, debido a que representa la identidad y los
+datos generales de una persona que puede desempeñar simultáneamente distintos roles
+dentro del sistema. La desactivación se aplica únicamente a los roles o registros cuya
+utilización pueda suspenderse de manera independiente.
+138. Empleado y ClienteOnline incorporan un atributo activo. Un Empleado inactivo
+conserva su información y relaciones históricas, pero no puede iniciar sesión ni ejecutar
+funciones internas. Un ClienteOnline inactivo conserva sus Pedidos, Carrito e historial,
+pero no puede utilizar las funciones de compra en línea mientras permanezca
+desactivado.
+139. Proveedor, Categoria y Marca también incorporan un atributo activo. Un registro
+inactivo permanece almacenado para conservar la integridad histórica, pero no puede
+utilizarse en nuevas operaciones mientras continúe desactivado. En particular, un
+Proveedor inactivo no puede seleccionarse para nuevas Compras ni nuevas asociaciones
+Suministra, y una Categoria o Marca inactiva no puede asignarse a nuevos Productos.
+140. Producto no utiliza el atributo activo, debido a que mantiene su propio mecanismo
+de estados: Pendiente, Activo y Descontinuado. Cuando deja de comercializarse, cambia
+a Descontinuado y permanece almacenado para conservar las Ventas, Compras y demás
+operaciones históricas en las que haya participado.
+141. Los registros Empleado, ClienteOnline, Proveedor, Categoria y Marca que hayan
+sido desactivados pueden reactivarse posteriormente mediante una función autorizada.
+La reactivación permite volver a utilizarlos en nuevas operaciones, siempre que se
+cumplan las demás restricciones establecidas para cada tipo de registro.
+Actualización y recuperación de credenciales
+142. Persona no almacena contraseña ni una fecha de registro de cuenta. Las
+credenciales se administran de manera independiente en ClienteOnline y Empleado,
+según el tipo de acceso que posea la Persona.
+143. Cuando una Persona modifica su correo electrónico, el nuevo valor debe cumplir la
+restricción de unicidad establecida para Persona. La modificación se refleja
+automáticamente en todos sus roles, debido a que el correo constituye un dato común
+almacenado una sola vez.
+144. Un ClienteOnline o Empleado que desee cambiar su contraseña desde una sesión
+iniciada debe indicar su contraseña actual, la nueva contraseña y su confirmación. La
+nueva contraseña debe cumplir las validaciones definidas para el sistema.
+145. Si un ClienteOnline o Empleado olvida su contraseña, el sistema utiliza un proceso
+de recuperación simulado. Para ello se solicitan la cédula, el correo electrónico, una
+nueva contraseña y su confirmación. La cédula y el correo deben corresponder a la
+misma Persona y el sistema debe identificar el tipo de acceso cuya contraseña se desea
+recuperar.
+146. La recuperación de credenciales no utiliza correos electrónicos de verificación,
+códigos OTP, mensajes SMS, enlaces temporales, tokens externos ni otros servicios de
+terceros, debido a que estas integraciones se encuentran fuera del alcance del proyecto.
+Catálogos internos del sistema
+147. Los registros de MetodoPago utilizados por la aplicación se encuentran
+precargados y no se crean, modifican ni eliminan mediante las funciones normales del
+sistema. Al confirmar una Venta, ya sea Pedido o VentaLocal, se selecciona uno de los
+MetodoPago disponibles para asociarlo al Pago correspondiente.
+148. Los registros de RolEmpleado se encuentran precargados y corresponden
+exclusivamente a Ventas y Pedidos, Inventario y Compras, Personal, Finanzas y
+Empleado Admin. No se permite crear ni eliminar nuevos tipos de rol mediante las
+funciones normales de la aplicación.
+149. La asignación de un RolEmpleado a un Empleado puede modificarse cuando el
+Empleado que realiza la operación posee los permisos correspondientes, respetando las
+restricciones establecidas para la asignación del rol Empleado Admin.
+
