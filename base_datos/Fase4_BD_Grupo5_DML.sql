@@ -45,7 +45,7 @@ SET IDENTITY_INSERT CIUDAD OFF;
 SET IDENTITY_INSERT PERSONA ON;
 INSERT INTO PERSONA (ID_Persona, Cedula, Nombres, Apellidos, Correo_Electronico, ID_Ciudad, Calle_Principal, Calle_Secundaria, Referencia) VALUES
 	(1, '1799999999', N'Administrador', N'BitByte', 'admin@gmail.com', 1, N'Dirección de prueba', NULL, NULL),
-	(2, '1726332669', N'José', N'Estévez', 'estevez@gmail.com', 1, N'Av. Las Casas', N'Av. Pedro Coudrin', N'Frente a Iglesia'),
+	(2, '1726262626', N'José', N'Estévez', 'estevez@gmail.com', 1, N'Av. Las Casas', N'Av. Pedro Coudrin', N'Frente a Iglesia'),
 	(3, '1708500010', N'Valeria', N'Mena Paz', 'valeria.menapaz3@gmail.com', 1, N'Av. La Pradera 101', N'Calle 2', NULL),
 	(4, '1708500028', N'Mateo', N'Paz Romero', 'mateo.pazromero4@hotmail.com', 2, N'Av. El Bosque 102', N'Calle 3', NULL),
 	(5, '1708500036', N'Emilia', N'Navas Andrade', 'emilia.navasandrade5@outlook.com', 3, N'Av. Los Álamos 103', N'Calle 4', NULL),
@@ -125,8 +125,8 @@ INSERT INTO PERSONA (ID_Persona, Cedula, Nombres, Apellidos, Correo_Electronico,
 	(79, '1708500770', N'Sofía', N'Solís Flores', 'sofía.solísflores79@hotmail.com', 17, N'Av. Los Cedros 177', N'Calle 3', NULL),
 	(80, '1708500788', N'Andrés', N'Andrade Navas', 'andrés.andradenavas80@outlook.com', 18, N'Av. Las Acacias 178', N'Calle 4', NULL),
 	(81, '1708500796', N'Natalia', N'Vega Molina', 'natalia.vegamolina81@gmail.com', 19, N'Av. La Colina 179', N'Calle 5', NULL),
-	(82, '1756767230', N'Paco', N'Choez', 'choez@gmail.com', 1, N'Av. Groove Street', N'Av. Area 51', N''),
-	(83, '1751709872', N'Cristian', N'Vilca', 'vilca@gmail.com', 1, N'Av. Sixe ven', N'', N''),
+	(82, '1726262653', N'Paco', N'Choez', 'choez@gmail.com', 1, N'Av. Groove Street', N'Av. Area 51', N''),
+	(83, '1726262667', N'Cristian', N'Vilca', 'vilca@gmail.com', 1, N'Av. Sixe ven', N'', N''),
 	(84, '1700001017', N'Ventas', N'Empleado', 'ventas@gmail.com', 1, N'Av. Simón Bolivar', N'', N''),
 	(85, '1700001025', N'Inventario', N'Empleado', 'inventario@gmail.com', 1, N'Av. Simón Bolivar', N'', N''),
 	(86, '1700001033', N'Personal', N'Empleado', 'personal@gmail.com', 1, N'Av. Simón Bolivar', N'', N''),
@@ -365,9 +365,9 @@ INSERT INTO EMPLEADO (ID_Persona, Cod_Empleado, Contrasena, Activo, ID_Rol) VALU
 	(82, 'EMP003', N'$argon2id$v=19$m=19456,t=2,p=1$FOH3dCHU/1SZwtYjPo/EUQ$xFF8mba2+DoGY26y3YiUf2qqEbRDF8qbYDqpgcPN/gE', 1, 5),
 	(83, 'EMP004', N'$argon2id$v=19$m=19456,t=2,p=1$Nj/heXF6FG0guklhAGDbig$BqXGLbicMeZiReZ4JjYPUuse1q0FOipeu0DQ5V9Koxg', 1, 5),
 	(84, 'EMP005', N'$argon2id$v=19$m=19456,t=2,p=1$6E+6nEEEO/DmOEiWZGvl4g$dq69r1swa6wFL8g7lRlts4IHseNaFRQb30+KUWLkLto', 1, 1),
-	(85, 'EMP006', N'$argon2id$v=19$m=19456,t=2,p=1$wr1WBrOTc2gDYU4YNk3I9A$2T7gLXurG3fKljepKaFXl7acEovkAb1QTka7cPgH8h8', 1, 2),
+	(85, 'EMP006', N'$argon2id$v=19$m=19456,t=2,p=1$Oy4uDjXvdaXBuO61SDR4/w$jeRkituPuRrwWbn3G7YwoRQogzs1kk+FTKQBGj6Qhps', 1, 2),
 	(86, 'EMP007', N'$argon2id$v=19$m=19456,t=2,p=1$J0NYBnL5dKa8JosSI9JNUw$+GWQiLkq1HDvTgZjGZ8yzDmD1Ow5RtPMKph/t8JDv3I', 1, 3),
-	(87, 'EMP008', N'$argon2id$v=19$m=19456,t=2,p=1$aLhS88LbCaPG5SWx7Zg18w$xNSlGoN/bCKWpwVkUNADTTeLof03UkCimMt8FXUlxL0', 1, 4);
+	(87, 'EMP008', N'$argon2id$v=19$m=19456,t=2,p=1$Ky4RTF6g7qhGw2D4Z9yfDw$3HI6Ee7MjsGpxHeS2U/RXywRG9/pKDxgVH6tVSFKfYw', 1, 4);
 
 SET IDENTITY_INSERT CATEGORIA ON;
 INSERT INTO CATEGORIA (ID_Categoria, Nombre_Categoria, Activo, Imagen_Categoria) VALUES
