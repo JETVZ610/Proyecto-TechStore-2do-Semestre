@@ -56,13 +56,14 @@ public class PanelResumenEmpleado extends JPanel {
     private Color superficie;
     private Color acentoDatos;
     private Color acentoGrafico;
-    private final Rejilla informacion = new Rejilla(3, 285, 155);
+    private final Rejilla informacion;
     private final Rejilla graficos = new Rejilla(2, 410, 307);
     private Tarjeta ventasDia;
     private Tarjeta pedidos;
     private Tarjeta reposicion;
     private Tarjeta compras;
     private Tarjeta clientes;
+    private Tarjeta empleadosRegistrados;
     private Tarjeta ventasPeriodo;
     private Tarjeta inventario;
     private GraficoVentas barras;
@@ -75,10 +76,13 @@ public class PanelResumenEmpleado extends JPanel {
 
     public PanelResumenEmpleado(Sesion sesion, boolean oscuro, Consumer<Periodo> abrirVentas,
             Runnable abrirPedidos, Consumer<Boolean> abrirInventario, Consumer<Periodo> abrirCompras,
-            Runnable abrirClientes) {
+            Runnable abrirClientes, Runnable abrirEmpleados) {
         super(new BorderLayout());
         this.sesion = sesion;
         this.oscuro = oscuro;
+        boolean esPersonal = "Personal".equals(sesion.getRol().getNombre())
+                && sesion.puedeRealizar(OperacionEmpleado.GESTIONAR_EMPLEADOS);
+        informacion = new Rejilla(3, 285, esPersonal ? 200 : 155);
         paleta = Tema.paletaAcceso(oscuro);
         superficie = Color.decode(oscuro ? "#172238" : "#FDFDFD");
         acentoDatos = Color.decode(oscuro ? "#64DBEC" : "#0385A2");
@@ -127,6 +131,10 @@ public class PanelResumenEmpleado extends JPanel {
         if (sesion.puedeRealizar(OperacionEmpleado.REGISTRAR_VENTA_LOCAL)) {
             clientes = tarjeta(informacion, "Clientes Registrados", acentoDatos, abrirClientes,
                     "Sin cuenta", "Con cuenta");
+        }
+        if (esPersonal) {
+            empleadosRegistrados = tarjeta(informacion, "Empleados registrados", acentoDatos, abrirEmpleados,
+                    "Admin", "Ventas y Pedidos", "Inventario y Compras", "Personal", "Finanzas");
         }
         if (ventasDia != null) {
             ventasPeriodo = tarjeta(graficos, "Ventas por Periodo", acentoGrafico,
@@ -264,6 +272,22 @@ public class PanelResumenEmpleado extends JPanel {
                 return new Clientes(totalClientes - conCuenta, conCuenta);
             }, datos -> clientes.valores(datos.sinCuenta(), datos.conCuenta()),
                     () -> clientes.valores(SIN_DATOS, "—"));
+        }
+        if (empleadosRegistrados != null) {
+            empleadosRegistrados.valores("—", "—", "—", "—", "—");
+            cargar(actual, () -> {
+                Map<String, Integer> porRol = new HashMap<>();
+                for (var registrado : new EmpleadoDAO().listarParaGestion(empleado)) {
+                    porRol.merge(registrado.getRol().getNombre(), 1, Integer::sum);
+                }
+                return porRol;
+            }, porRol -> empleadosRegistrados.valores(
+                    porRol.getOrDefault("Empleado Admin", 0),
+                    porRol.getOrDefault("Ventas y Pedidos", 0),
+                    porRol.getOrDefault("Inventario y Compras", 0),
+                    porRol.getOrDefault("Personal", 0),
+                    porRol.getOrDefault("Finanzas", 0)),
+                    () -> empleadosRegistrados.valores(SIN_DATOS, "—", "—", "—", "—"));
         }
     }
 

@@ -115,6 +115,11 @@ public class PanelEmpleados extends JPanel {
         cargar(" ", Tema.TEXTO_SECUNDARIO);
     }
 
+    public void limpiarFiltros() {
+        txtBuscar.setText("");
+        cmbEstado.setSelectedIndex(0);
+    }
+
     public void aplicarTema(boolean oscuro) {
         this.oscuro = oscuro;
         EstiloGestionEmpleado.aplicarTema(this, oscuro);

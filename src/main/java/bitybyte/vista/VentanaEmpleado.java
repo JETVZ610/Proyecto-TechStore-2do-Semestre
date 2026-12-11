@@ -129,7 +129,7 @@ public class VentanaEmpleado extends JFrame {
     private void inicializarNavegacion() {
         resumen = new PanelResumenEmpleado(sesion, oscuro, this::abrirVentas,
                 this::abrirPedidosPendientes, this::abrirInventario, this::abrirComprasRecientes,
-                () -> mostrarPanel("clientes"));
+                () -> mostrarPanel("clientes"), this::abrirEmpleadosSinFiltros);
         agregar("resumen", "Resumen", null, resumen, resumen::cargar);
 
         if (sesion.puedeRealizar(GESTIONAR_PRODUCTOS)) {
@@ -289,6 +289,13 @@ public class VentanaEmpleado extends JFrame {
         if (panelInventario != null) {
             panelInventario.aplicarReabastecimiento(reabastecimiento);
             mostrarPanel("inventario");
+        }
+    }
+
+    private void abrirEmpleadosSinFiltros() {
+        if (panelEmpleados != null) {
+            panelEmpleados.limpiarFiltros();
+            mostrarPanel("empleados");
         }
     }
 
